@@ -36,6 +36,8 @@ create table if not exists public.mb_votes (
   check (voter_id <> player_id)
 );
 
+alter table public.mb_votes add column if not exists tags text[] not null default ARRAY[]::text[];
+
 -- Nadie lee ni escribe estas tablas directamente: todo pasa por las funciones de abajo.
 alter table public.mb_vote_windows enable row level security;
 alter table public.mb_vote_codes  enable row level security;
@@ -62,7 +64,7 @@ begin
   return jsonb_build_object(
     'voter_id', v_voter,
     'votes', coalesce((
-      select jsonb_agg(jsonb_build_object('player_id', v.player_id, 'overall', v.overall))
+      select jsonb_agg(jsonb_build_object('player_id', v.player_id, 'overall', v.overall, 'tags', v.tags))
       from mb_votes v
       where v.season = p_season and v.voter_id = v_voter
     ), '[]'::jsonb)
@@ -80,6 +82,7 @@ declare
   v_voter text;
   v_item  jsonb;
   v_count integer := 0;
+  v_tags text[];
 begin
   select * into v_win from mb_vote_windows w where w.season = p_season;
   if not found then raise exception 'No hay votación para esa temporada'; end if;
@@ -101,11 +104,17 @@ begin
       select 1 from mb_vote_codes c where c.season = p_season and c.player_id = v_item->>'player_id'
     );
 
-    insert into mb_votes (season, voter_id, player_id, overall, updated_at)
+    v_tags := ARRAY[]::text[];
+    if v_item ? 'tags' then
+      if jsonb_typeof(v_item->'tags') <> 'array' then raise exception 'Etiquetas inválidas'; end if;
+      select coalesce(array_agg(distinct t), ARRAY[]::text[]) into v_tags from jsonb_array_elements_text(v_item->'tags') t;
+      if cardinality(v_tags) > 3 or array_position(v_tags, null) is not null or not (v_tags <@ ARRAY['Defensor', 'Goleador', 'Toda la cancha', 'Lateral / extremo', 'Creador de juego', 'Enérgico', 'Corredor', 'Posicional', 'Confiable', '9 de área', 'Comodín', 'Recuperador', 'Asistidor', 'Regateador', 'Buen posicionamiento', 'Líder', 'Atajador', 'Buenos reflejos', 'Buen juego con los pies', 'Seguro en las salidas']::text[]) then raise exception 'Etiquetas inválidas: elegí hasta tres'; end if;
+    end if;
+    insert into mb_votes (season, voter_id, player_id, overall, updated_at, tags)
     values (p_season, v_voter, v_item->>'player_id',
-            least(99, greatest(40, (v_item->>'overall')::int)), now())
+            least(99, greatest(40, (v_item->>'overall')::int)), now(), v_tags)
     on conflict (season, voter_id, player_id)
-    do update set overall = excluded.overall, updated_at = now();
+    do update set overall = excluded.overall, updated_at = now(), tags = case when v_item ? 'tags' then excluded.tags else mb_votes.tags end;
 
     v_count := v_count + 1;
   end loop;
@@ -207,3 +216,18 @@ grant execute on function public.mb_vote_participation(text)           to anon, 
 grant execute on function public.mb_vote_results(text)                 to anon, authenticated;
 grant execute on function public.mb_vote_admin_codes(text, text[])     to authenticated;
 grant execute on function public.mb_vote_admin_reset_code(text, text)  to authenticated;
+
+-- Resultados agregados de etiquetas, protegidos igual que las medias.
+create or replace function public.mb_vote_tag_results(p_season text)
+returns table (r_player_id text, r_tag text, r_count integer)
+language plpgsql security definer set search_path = public
+as $$
+declare v_win record;
+begin
+  select * into v_win from mb_vote_windows w where w.season = p_season;
+  if not found then raise exception 'No hay votación para esa temporada'; end if;
+  if now() < v_win.closes_at and auth.uid() is null then raise exception 'Los resultados se ven cuando cierra la votación'; end if;
+  return query select v.player_id, t.label, count(*)::integer from mb_votes v cross join lateral unnest(v.tags) as t(label) where v.season = p_season group by v.player_id, t.label;
+end $$;
+revoke all on function public.mb_vote_tag_results(text) from public;
+grant execute on function public.mb_vote_tag_results(text) to anon, authenticated;

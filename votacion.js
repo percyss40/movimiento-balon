@@ -25,6 +25,7 @@ function voteRangeText() {
 }
 
 let voteSession = null;   // { code, voterId, saved: { playerId: valor } }
+let voteTagDraft = {};
 let voteDraft = {};       // cambios sin guardar
 let voteResults = null;   // [{ playerId, avg, votes }]
 let voteParticipation = null;
@@ -61,16 +62,17 @@ async function voteRpc(name, params) {
 const voteApi = {
   async session(code) {
     const data = await voteRpc("mb_vote_session", { p_season: voteConfig.season, p_code: code });
-    const saved = {};
-    (data?.votes || []).forEach((v) => { saved[v.player_id] = Number(v.overall); });
-    return { code, voterId: data.voter_id, saved };
+    const saved = {}, tags = {};
+    (data?.votes || []).forEach((v) => { saved[v.player_id] = Number(v.overall); tags[v.player_id] = v.tags || []; });
+    return { code, voterId: data.voter_id, saved, tags };
   },
   submit(code, votes) {
     return voteRpc("mb_vote_submit", { p_season: voteConfig.season, p_code: code, p_votes: votes });
   },
   async results() {
     const rows = await voteRpc("mb_vote_results", { p_season: voteConfig.season });
-    return (rows || []).map((r) => ({ playerId: r.r_player_id, avg: Number(r.r_promedio), votes: Number(r.r_votos) }));
+    const labels = await voteRpc("mb_vote_tag_results", { p_season: voteConfig.season });
+    return (rows || []).map((r) => ({ playerId: r.r_player_id, avg: Number(r.r_promedio), votes: Number(r.r_votos), tags: (labels || []).filter(t => t.r_player_id === r.r_player_id).map(t => ({ label: t.r_tag, count: Number(t.r_count) })).sort((a,b) => b.count-a.count || a.label.localeCompare(b.label)) }));
   },
   participation() {
     return voteRpc("mb_vote_participation", { p_season: voteConfig.season });
@@ -131,6 +133,7 @@ function voteBeforeView() {
       <ol>
         <li>Cada jugador del plantel recibe por WhatsApp un código personal, por ejemplo MB-7F3A-91C2.</li>
         <li>${voteRangeText().replace(/^d/, "D")} entrás acá con tu código y le ponés media a cada compañero, de ${voteConfig.min} a ${voteConfig.max}. A vos mismo no te votás.</li>
+        <li>Elegí hasta tres etiquetas opcionales que describan a cada compañero.</li>
         <li>Podés volver y corregir tus votos hasta que cierre. Cada código cuenta una sola vez por jugador.</li>
         <li>Cuando cierra se publican los promedios. Nadie ve quién votó qué.</li>
       </ol>
@@ -153,17 +156,17 @@ function voteCodeView() {
 function voteBallotView() {
   const voter = byId(voteSession.voterId);
   const others = state.players.filter((p) => p.id !== voteSession.voterId).sort((a, b) => a.nickname.localeCompare(b.nickname));
-  const keepers = others.filter((p) => voteKeeperIds.includes(p.id));
-  const field = others.filter((p) => !voteKeeperIds.includes(p.id));
+  const keepers = others.filter((p) => playerPositions(p)[0] === "goalkeeper");
+  const field = others.filter((p) => playerPositions(p)[0] !== "goalkeeper");
   const value = (p) => voteDraft[p.id] ?? voteSession.saved[p.id];
   const done = others.filter((p) => voteSession.saved[p.id] !== undefined).length;
-  const pending = Object.keys(voteDraft).length;
+  const pending = new Set([...Object.keys(voteDraft), ...Object.keys(voteTagDraft)]).size;
   return `
     <div class="ballot-head">
       <p>Votás como <strong>${voter?.nickname || "jugador"}</strong>. Guardaste ${done} de ${others.length}.</p>
       <button class="link-btn" type="button" id="vote-logout">Salir</button>
     </div>
-    <p class="hint">Mové cada barra hasta la media que le pondrías. La que arranca marcada es la media actual de su carta: si no la tocás, no se cuenta como voto.</p>
+    <p class="hint">Mové cada barra hasta la media que le pondrías. La que arranca marcada es la media actual de su carta: si no la tocás, no se cuenta como voto. Podés elegir hasta tres etiquetas por compañero. Si elegís etiquetas sin mover la barra, confirmás la media que figura.</p>
     ${[["Arqueros", keepers, "Votá su media como arquero: atajadas, reflejos, salida y juego con los pies."], ["Jugadores de campo", field, ""]].filter(([, list]) => list.length).map(([title, list, note]) => `
     <h3 class="ballot-group">${title}</h3>
     ${note ? `<p class="hint">${note}</p>` : ""}
@@ -176,9 +179,10 @@ function voteBallotView() {
         return `
         <li class="ballot-row ${state_}">
           ${playerAvatar(p, "lg")}
-          <span class="ballot-name">${p.nickname}<small>${voteKeeperIds.includes(p.id) ? "Arquero" : playerPositionSummary(p)}. Media actual ${rating(p)}</small></span>
+          <span class="ballot-name">${p.nickname}<small>${playerPositions(p)[0] === "goalkeeper" ? "Arquero" : playerPositionSummary(p)}. Media actual ${rating(p)}</small></span>
           <input class="ballot-range" type="range" min="${voteConfig.min}" max="${voteConfig.max}" value="${shown}" data-vote-player="${p.id}" aria-label="Media para ${p.nickname}">
           <output class="ballot-value${has ? "" : " untouched"}" data-vote-out="${p.id}">${has ? shown : "–"}</output>
+          <details class="ballot-tag-menu"><summary>Etiquetas · <span data-vote-tag-count>${(voteTagDraft[p.id] ?? voteSession.tags[p.id] ?? []).length}/3</span></summary><fieldset class="ballot-tags" aria-label="Etiquetas (hasta 3)">${(playerPositions(p)[0] === "goalkeeper" ? keeperTagOptions : playerTagOptions).map(tag => `<label><input type="checkbox" data-vote-tag-player="${p.id}" value="${tag}"${(voteTagDraft[p.id] ?? voteSession.tags[p.id] ?? []).includes(tag) ? " checked" : ""}><span>${tag}</span></label>`).join("")}</fieldset></details>
         </li>`;
       }).join("")}
     </ol>`).join("")}
@@ -207,7 +211,7 @@ function voteResultsView(adminPreview) {
             const diff = after - before;
             return `<tr>
               <td>${i + 1}</td>
-              <td class="standings-name"><button class="link-btn with-avatar" type="button" data-open-player="${r.p.id}">${playerAvatar(r.p)}<span>${r.p.nickname}</span></button></td>
+              <td class="standings-name"><button class="link-btn with-avatar" type="button" data-open-player="${r.p.id}">${playerAvatar(r.p)}<span>${r.p.nickname}</span></button>${r.tags?.length ? `<div class="player-tags vote-tag-results">${r.tags.map(t => `<span>${t.label} · ${t.count}</span>`).join("")}</div>` : ""}</td>
               <td>${before}</td>
               <td class="pts">${String(r.avg).replace(".", ",")}</td>
               <td class="vote-diff ${diff > 0 ? "up" : diff < 0 ? "down" : ""}">${diff > 0 ? "+" : ""}${diff || "="}</td>
@@ -228,7 +232,7 @@ function voteAdminView(phase) {
         <button class="btn btn-line small" type="button" id="vote-gen-codes">${codes ? "Actualizar códigos" : "Ver o generar códigos"}</button>
         ${codes ? `<button class="btn btn-line small" type="button" id="vote-copy-codes">Copiar lista para WhatsApp</button>` : ""}
         <button class="btn btn-line small" type="button" id="vote-load-results">${phase === "closed" ? "Actualizar resultados" : "Ver resultados parciales"}</button>
-        ${phase === "closed" && voteResults?.length ? `<button class="btn small" type="button" id="vote-apply">Aplicar medias votadas a las cartas</button>` : ""}
+        ${phase === "closed" && voteResults?.length ? `<button class="btn small" type="button" id="vote-apply">Aplicar medias y etiquetas</button>` : ""}
       </div>
       ${voteMessageHtml("admin")}
       ${codes ? `
@@ -294,7 +298,7 @@ document.addEventListener("submit", async (event) => {
   voteBusy = true; setVoteMessage(""); renderVotacion();
   try {
     voteSession = await voteApi.session(code);
-    voteDraft = {};
+    voteDraft = {}; voteTagDraft = {};
     try { sessionStorage.setItem("mb-vote-code", code); } catch {}
   } catch (e) {
     setVoteMessage(/incorrecto/i.test(e.message) ? "Ese código no existe. Revisalo y probá de nuevo." : e.message, "error");
@@ -304,6 +308,25 @@ document.addEventListener("submit", async (event) => {
 });
 
 document.addEventListener("input", (event) => {
+  const checkbox = event.target.closest("[data-vote-tag-player]");
+  if (checkbox && voteSession) {
+    const id = checkbox.dataset.voteTagPlayer;
+    const row = checkbox.closest(".ballot-row");
+    const selected = [...row.querySelectorAll("[data-vote-tag-player]:checked")];
+    if (selected.length > 3) { checkbox.checked = false; return; }
+    const tags = selected.map(el => el.value);
+    const saved = voteSession.tags[id] || [];
+    if (tags.length === saved.length && tags.every(t => saved.includes(t))) delete voteTagDraft[id]; else voteTagDraft[id] = tags;
+    if (voteSession.saved[id] === undefined && voteDraft[id] === undefined && tags.length) voteDraft[id] = Number(row.querySelector("[data-vote-player]").value);
+    row.querySelector("[data-vote-tag-count]").textContent = tags.length + "/3";
+    const out = row.querySelector("[data-vote-out]");
+    if (voteDraft[id] !== undefined) { out.textContent = voteDraft[id]; out.classList.remove("untouched"); }
+    row.classList.toggle("changed", voteDraft[id] !== undefined || voteTagDraft[id] !== undefined);
+    const pending = new Set([...Object.keys(voteDraft), ...Object.keys(voteTagDraft)]).size;
+    const save = $("vote-save");
+    if (save) { save.disabled = !pending; save.textContent = pending ? `Guardar ${pending} voto${pending === 1 ? "" : "s"}` : "Sin cambios"; }
+    return;
+  }
   const range = event.target.closest("[data-vote-player]");
   if (!range) return;
   const id = range.dataset.votePlayer;
@@ -313,26 +336,26 @@ document.addEventListener("input", (event) => {
   if (out) { out.textContent = v; out.classList.remove("untouched"); }
   range.closest(".ballot-row")?.classList.toggle("changed", voteDraft[id] !== undefined);
   const save = $("vote-save");
-  const pending = Object.keys(voteDraft).length;
+  const pending = new Set([...Object.keys(voteDraft), ...Object.keys(voteTagDraft)]).size;
   if (save) { save.disabled = !pending; save.textContent = pending ? `Guardar ${pending} voto${pending === 1 ? "" : "s"}` : "Sin cambios"; }
 });
 
 document.addEventListener("click", async (event) => {
   const t = event.target;
   if (t.closest("#vote-logout")) {
-    voteSession = null; voteDraft = {}; setVoteMessage("");
+    voteSession = null; voteDraft = {}; voteTagDraft = {}; setVoteMessage("");
     try { sessionStorage.removeItem("mb-vote-code"); } catch {}
     renderVotacion();
     return;
   }
   if (t.closest("#vote-save")) {
-    const votes = Object.entries(voteDraft).map(([player_id, overall]) => ({ player_id, overall }));
+    const votes = [...new Set([...Object.keys(voteDraft), ...Object.keys(voteTagDraft)])].map(player_id => ({ player_id, overall: voteDraft[player_id] ?? voteSession.saved[player_id] ?? rating(byId(player_id)), tags: voteTagDraft[player_id] ?? voteSession.tags[player_id] ?? [] }));
     if (!votes.length) return;
     voteBusy = true; renderVotacion();
     try {
       const n = await voteApi.submit(voteSession.code, votes);
-      Object.assign(voteSession.saved, voteDraft);
-      voteDraft = {};
+      votes.forEach(({player_id, overall, tags}) => { voteSession.saved[player_id] = overall; voteSession.tags[player_id] = tags; });
+      voteDraft = {}; voteTagDraft = {};
       setVoteMessage(`Listo, se guardaron ${n} voto${n === 1 ? "" : "s"}. Podés corregirlos hasta que cierre.`, "ok");
       voteParticipation = null;
     } catch (e) {
@@ -388,8 +411,13 @@ document.addEventListener("click", async (event) => {
   if (t.closest("#vote-apply")) {
     if (!requireAdmin()) return;
     const usable = voteResults.filter((r) => r.votes >= voteConfig.minVotesToApply && byId(r.playerId));
-    if (!confirm(`Se van a actualizar las medias de ${usable.length} jugadores (los que tienen al menos ${voteConfig.minVotesToApply} votos). Después se guarda en la nube. ¿Seguimos?`)) return;
-    usable.forEach((r) => { byId(r.playerId).overall = Math.round(r.avg); });
+    if (!confirm(`Se van a actualizar las medias y las etiquetas con al menos 3 selecciones de ${usable.length} jugadores (los que tienen al menos ${voteConfig.minVotesToApply} votos). Después se guarda en la nube. ¿Seguimos?`)) return;
+    usable.forEach((r) => {
+      const p = byId(r.playerId);
+      p.overall = Math.round(r.avg);
+      const tags = (r.tags || []).filter(t => t.count >= voteConfig.minVotesToApply).slice(0, 3).map(t => t.label);
+      if (tags.length) p.tags = tags;
+    });
     renderAll();
     await saveToCloud({ quiet: true });
     setVoteMessage(`Listo, se actualizaron ${usable.length} cartas.`, "ok", "admin");
@@ -423,7 +451,7 @@ function voteMockRpc(name, p) {
   const m = window.MB_VOTE_MOCK;
   if (!m.db) {
     const ids = state.players.map((x) => x.id);
-    m.db = { codes: {}, votes: {} };
+    m.db = { codes: {}, votes: {}, tags: {} };
     ids.forEach((id, i) => { m.db.codes[id] = id === m.demoVoter ? m.demoCode : `MB-${(4096 + i * 977).toString(16).toUpperCase().slice(-4)}-${(9000 + i * 311).toString(16).toUpperCase().slice(-4)}`; });
     // votos de ejemplo de otros jugadores, para que se vean resultados
     ids.filter((id) => id !== m.demoVoter).slice(0, 15).forEach((voter, vi) => {
@@ -441,19 +469,24 @@ function voteMockRpc(name, p) {
     if (name === "mb_vote_session") {
       const v = voterOf(p.p_code);
       if (!v) return reject(new Error("Código incorrecto"));
-      return resolve({ voter_id: v, votes: Object.entries(db.votes).filter(([k]) => k.startsWith(`${v}|`)).map(([k, overall]) => ({ player_id: k.split("|")[1], overall })) });
+      return resolve({ voter_id: v, votes: Object.entries(db.votes).filter(([k]) => k.startsWith(`${v}|`)).map(([k, overall]) => ({ player_id: k.split("|")[1], overall, tags: db.tags?.[k] || [] })) });
     }
     if (name === "mb_vote_submit") {
       if (phase !== "open") return reject(new Error(phase === "before" ? "La votación todavía no abrió" : "La votación ya cerró"));
       const v = voterOf(p.p_code);
       if (!v) return reject(new Error("Código incorrecto"));
       let n = 0;
-      p.p_votes.forEach(({ player_id, overall }) => { if (player_id !== v && db.codes[player_id]) { db.votes[`${v}|${player_id}`] = overall; n++; } });
+      p.p_votes.forEach(({ player_id, overall, tags }) => { if (player_id !== v && db.codes[player_id]) { db.votes[`${v}|${player_id}`] = overall; (db.tags ||= {})[`${v}|${player_id}`] = tags || []; n++; } });
       return resolve(n);
     }
     if (name === "mb_vote_participation") {
       if (phase === "before") return resolve({ voters: 0, codes: Object.keys(db.codes).length });
       return resolve({ voters: new Set(Object.keys(db.votes).map((k) => k.split("|")[0])).size, codes: Object.keys(db.codes).length });
+    }
+    if (name === "mb_vote_tag_results") {
+      const counts = {};
+      Object.entries(db.tags || {}).forEach(([key, ts]) => ts.forEach(tag => { const pid = key.split("|")[1]; (counts[pid] ||= {})[tag] = (counts[pid][tag] || 0) + 1; }));
+      return resolve(Object.entries(counts).flatMap(([r_player_id, ts]) => Object.entries(ts).map(([r_tag, r_count]) => ({r_player_id,r_tag,r_count}))));
     }
     if (name === "mb_vote_results") {
       if (phase !== "closed" && !isAdmin()) return reject(new Error("Los resultados se ven cuando cierra la votación"));

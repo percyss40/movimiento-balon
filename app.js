@@ -206,6 +206,12 @@ const positionRatings = {
     statLabels: { pace: "Estirada", shooting: "Reflejos", passing: "Saque", dribbling: "Mano", defense: "Posicionamiento", physical: "Achique" },
     weights: { pace: 0.15, shooting: 0.30, passing: 0.05, dribbling: 0.13, defense: 0.20, physical: 0.18 }
   },
+  field: {
+    label: "Jugador de campo",
+    legacy: "Jugador de campo",
+    statLabels: { pace: "Ritmo", shooting: "Tiro", passing: "Pase", dribbling: "Regate", defense: "Defensa", physical: "Físico" },
+    weights: { pace: 1, shooting: 1, passing: 1, dribbling: 1, defense: 1, physical: 1 }
+  },
   defense: {
     label: "Defensa",
     legacy: "Defensor",
@@ -532,21 +538,15 @@ function normalizePlayerPosition(value, fallback = "midfielder") {
 }
 
 function playerPositions(player) {
-  if (goalkeeperIds.includes(player.id) || player.position === "Arquero") return ["goalkeeper"];
-  const primary = normalizePlayerPosition(player.positionPrimary || player.position, "midfielder");
-  if (primary === "goalkeeper") return ["goalkeeper"];
-  const secondary = normalizePlayerPosition(player.positionSecondary || "", "");
-  return [primary, secondary].filter((position, index, positions) => position && position !== "goalkeeper" && positions.indexOf(position) === index).slice(0, 2);
+  return [goalkeeperIds.includes(player.id) || player.role === "goalkeeper" ? "goalkeeper" : "field"];
 }
 
 function positionLabel(value) {
-  return positionRatings[value]?.label || "Mediocampista";
+  return positionRatings[value]?.label || "Jugador de campo";
 }
 
 function primaryLegacyPosition(player) {
-  if (goalkeeperIds.includes(player.id) || player.position === "Arquero") return "Arquero";
-  const primary = playerPositions(player)[0];
-  return positionRatings[primary]?.legacy || "Mediocampista";
+  return playerPositions(player)[0] === "goalkeeper" ? "Arquero" : "Jugador de campo";
 }
 
 function suggestedRatingForPosition(player, position) {
@@ -579,8 +579,9 @@ function defaultRoster() {
     return {
     id,
     nickname: playerNameOverrides[id] || displayPlayerName(name),
-    position: goalkeeperIds.includes(id) ? "Arquero" : "Jugador",
-    positionPrimary: goalkeeperIds.includes(id) ? "goalkeeper" : "midfielder",
+    position: goalkeeperIds.includes(id) ? "Arquero" : "Jugador de campo",
+    role: goalkeeperIds.includes(id) ? "goalkeeper" : "field",
+    positionPrimary: goalkeeperIds.includes(id) ? "goalkeeper" : "field",
     positionSecondary: "",
     foot: "Derecha",
     photo: playerPhotoMap[id] || "",
@@ -625,16 +626,12 @@ function withImportedData(loaded) {
     if (!["normal", "legend"].includes(player.cardStyle)) player.cardStyle = "normal";
     if (!player.aliases) player.aliases = defaultPlayerAliases[player.id] || [];
     player.gallery = normalizeGalleryList(player.gallery);
-    if (player.position === "Comodin") player.position = "Jugador";
-    if (goalkeeperIds.includes(player.id)) {
-      player.position = "Arquero";
-      player.positionPrimary = "goalkeeper";
-      player.positionSecondary = "";
-    } else {
-      player.positionPrimary = normalizePlayerPosition(player.positionPrimary || player.position, basePlayer?.positionPrimary || "midfielder");
-      player.positionSecondary = player.positionSecondary ? normalizePlayerPosition(player.positionSecondary, "") : "";
-      player.position = primaryLegacyPosition(player);
-    }
+    const role = playerPositions(player)[0];
+    player.role = role;
+    player.position = role === "goalkeeper" ? "Arquero" : "Jugador de campo";
+    player.positionPrimary = role;
+    player.positionSecondary = "";
+    if (player.id === "player-fernandez-harry-guillermo" && !Array.isArray(player.tags)) player.tags = ["Defensor"];
     ["overall", "pace", "shooting", "passing", "dribbling", "defense", "physical"].forEach((key) => {
       if ((player[key] === undefined || player[key] === "") && basePlayer?.[key] !== undefined) player[key] = basePlayer[key];
     });
@@ -1231,7 +1228,13 @@ function startGalleryTimer() {
   }, 10000);
 }
 
-const positionShort = { goalkeeper: "ARQ", defense: "DEF", fullback: "LAT", midfielder: "MED", forward: "DEL", winger: "EXT" };
+const positionShort = { goalkeeper: "ARQ", field: "JUG" };
+const playerTagOptions = ["Defensor","Goleador","Toda la cancha","Lateral / extremo","Creador de juego","Enérgico","Corredor","Posicional","Confiable","9 de área","Comodín","Recuperador","Asistidor","Regateador","Buen posicionamiento","Líder"];
+const keeperTagOptions = ["Atajador","Buenos reflejos","Buen juego con los pies","Seguro en las salidas","Buen posicionamiento","Confiable","Líder"];
+function playerTagsHtml(p) {
+  const tags = (Array.isArray(p.tags) ? p.tags : []).filter(t => [...playerTagOptions,...keeperTagOptions].includes(t));
+  return tags.length ? `<div class="player-tags">${tags.map(t => `<span>${t}</span>`).join("")}</div>` : "";
+}
 
 // Nombre corto para la carta: el apodo entre comillas si lo hay, si no el apellido.
 function cardName(p) {
@@ -1268,6 +1271,7 @@ function renderPlayers() {
   $("player-cards").innerHTML = sorted.map((p) => `
     <div class="fut-slot">
       ${fifaCard(p)}
+      ${playerTagsHtml(p)}
       <div class="card-actions" data-admin-only>
         <button class="link-btn" type="button" data-edit-player="${p.id}">Editar</button>
         <button class="link-btn danger" type="button" data-delete-player="${p.id}">Eliminar</button>
@@ -1938,7 +1942,7 @@ function schneiderYavorskiPenalty(teamA, teamB) {
 }
 
 function positionBalancePenalty(teamA, teamB) {
-  const positions = ["Arquero", "Defensor", "Mediocampista", "Delantero"];
+  const positions = ["Arquero", "Jugador de campo"];
   return positions.reduce((sum, position) => {
     const a = teamA.filter((p) => primaryLegacyPosition(p) === position).length;
     const b = teamB.filter((p) => primaryLegacyPosition(p) === position).length;
@@ -2103,6 +2107,7 @@ function playerDetail(player) {
               </select>
             </label>
           </div>
+          ${playerTagsHtml(player)}
           <button class="btn btn-line small" type="button" data-edit-player-modal="${player.id}" data-admin-only>Editar jugador</button>
         </div>
       </div>
@@ -2837,13 +2842,10 @@ function playerFromFormPreview() {
   const isKeeper = goalkeeperIds.includes(id) || $("positionPrimary").value === "goalkeeper";
   return {
     id,
-    position: isKeeper ? "Arquero" : primaryLegacyPosition({
-      id,
-      positionPrimary: $("positionPrimary").value,
-      positionSecondary: $("positionSecondary").value
-    }),
-    positionPrimary: isKeeper ? "goalkeeper" : $("positionPrimary").value,
-    positionSecondary: isKeeper ? "" : $("positionSecondary").value,
+    position: isKeeper ? "Arquero" : "Jugador de campo",
+    role: isKeeper ? "goalkeeper" : "field",
+    positionPrimary: isKeeper ? "goalkeeper" : "field",
+    positionSecondary: "",
     overall: Number($("overall").value) || 0,
     pace: Number($("pace").value) || 0,
     shooting: Number($("shooting").value) || 0,
@@ -2887,8 +2889,8 @@ function applySuggestedRatingToForm() {
 }
 
 function updateFormStatLabels(player) {
-  const primary = playerPositions(player)[0] || "midfielder";
-  const labels = positionRatings[primary]?.statLabels || positionRatings.midfielder.statLabels;
+  const primary = playerPositions(player)[0] || "field";
+  const labels = positionRatings[primary]?.statLabels || positionRatings.field.statLabels;
   Object.entries(labels).forEach(([key, label]) => {
     const target = $(`${key}-label`);
     if (target) target.textContent = label;
@@ -2918,7 +2920,7 @@ window.editPlayer = (id) => {
   ["nickname", "foot", "photo", "cardStyle", "overall", "pace", "shooting", "passing", "dribbling", "defense", "physical"].forEach((key) => {
     $(key).value = key === "overall" ? rating(p) : p[key];
   });
-  $("positionPrimary").value = playerPositions(p)[0] || "midfielder";
+  $("positionPrimary").value = playerPositions(p)[0] || "field";
   $("positionSecondary").value = playerPositions(p)[1] || "";
   $("applySuggestedRating").checked = false;
   $("playerAliases").value = (p.aliases || []).join("\n");
@@ -3122,7 +3124,7 @@ $("new-player").addEventListener("click", () => {
   if (!requireAdmin()) return;
   $("player-form").reset();
   $("player-id").value = "";
-  $("positionPrimary").value = "midfielder";
+  $("positionPrimary").value = "field";
   $("positionSecondary").value = "";
   $("cardStyle").value = "normal";
   $("applySuggestedRating").checked = false;
@@ -3142,14 +3144,15 @@ $("player-form").addEventListener("submit", (event) => {
   const id = $("player-id").value || uid("player");
   const previous = byId(id) || {};
   if ($("applySuggestedRating").checked) applySuggestedRatingToForm();
-  const isKeeper = goalkeeperIds.includes(id) || previous.position === "Arquero" || $("positionPrimary").value === "goalkeeper";
+  const isKeeper = goalkeeperIds.includes(id) || $("positionPrimary").value === "goalkeeper";
   const primary = isKeeper ? "goalkeeper" : $("positionPrimary").value;
   const secondary = isKeeper ? "" : $("positionSecondary").value;
   const player = {
     ...previous,
     id,
     nickname: $("nickname").value.trim(),
-    position: isKeeper ? "Arquero" : positionRatings[primary]?.legacy || "Mediocampista",
+    position: isKeeper ? "Arquero" : "Jugador de campo",
+    role: isKeeper ? "goalkeeper" : "field",
     positionPrimary: primary,
     positionSecondary: secondary,
     foot: $("foot").value,

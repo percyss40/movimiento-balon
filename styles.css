@@ -1004,3 +1004,16 @@ body[data-theme="dark"] .form-pill { color: #0d0f0d; }
 
 .ballot-group { font-size: 1.5rem; font-stretch: 72%; margin: 24px 0 6px; }
 .vote-code + .vote-how { margin-top: 36px; }
+
+/* Etiquetas de estilo de juego */
+.player-tags { display:flex; flex-wrap:wrap; gap:5px; margin:8px 0; }
+.player-tags span { font-size:.78rem; padding:3px 7px; border:1px solid var(--line-strong); border-radius:3px; }
+.ballot-tags { grid-column:1/-1; display:flex; flex-wrap:wrap; gap:6px; border:0; padding:0; margin:6px 0; min-width:0; }
+.ballot-tags legend { font-size:.82rem; color:var(--muted); margin-bottom:6px; }
+.ballot-tags label { display:inline-flex; align-items:center; gap:5px; border:1px solid var(--line-strong); border-radius:3px; padding:5px 8px; cursor:pointer; font-size:.82rem; }
+.ballot-tags label:has(input:checked) { background:#2b6a3c; border-color:#2b6a3c; color:white; }
+.ballot-tags input { accent-color:#2b6a3c; width:14px; height:14px; margin:0; }
+.vote-tag-results { margin-left:32px; }
+
+.ballot-tag-menu { grid-column:1/-1; }
+.ballot-tag-menu summary { cursor:pointer; color:var(--muted); font-size:.85rem; width:max-content; }
