@@ -1,5 +1,7 @@
 const storageKey = "movimiento-balon";
 const dataVersion = 1;
+// Temporada que muestra la página por defecto. Cada partido pertenece a la temporada del año de su fecha.
+const currentSeason = "2027";
 const supabaseConfig = {
   url: "https://iwimqdsdeitmptrbqpzm.supabase.co",
   key: "sb_publishable_NMG86Tzb1tqVVLcj011F0w_WVgqZCfM"
@@ -70,8 +72,7 @@ const playerPhotoFocusMap = {
 };
 const goalkeeperIds = [
   "player-zapana-daniel",
-  "player-conil-nahuel",
-  "player-fernandez-harry-guillermo"
+  "player-conil-nahuel"
 ];
 const drawSpreadIds = new Set([
   "player-geslao-gaston",
@@ -239,13 +240,13 @@ const positionRatings = {
 
 let state = loadState();
 let pendingDraw = null;
-let calendarYear = new Date().getFullYear();
+let calendarYear = Number(currentSeason);
 let selectedCalendarDate = null;
-let selectedRankingYear = String(new Date().getFullYear());
-let selectedPairsSeason = String(new Date().getFullYear());
-let selectedPlayerPairSeason = String(new Date().getFullYear());
-let selectedRivalrySeason = String(new Date().getFullYear());
-let selectedAwardsSeason = String(new Date().getFullYear());
+let selectedRankingYear = currentSeason;
+let selectedPairsSeason = currentSeason;
+let selectedPlayerPairSeason = currentSeason;
+let selectedRivalrySeason = currentSeason;
+let selectedAwardsSeason = currentSeason;
 let playerGalleryTimer = null;
 let playerGalleryIndex = 0;
 let pendingGalleryPlayerId = "";
@@ -260,6 +261,74 @@ const surveyStats = [
 ];
 
 const $ = (id) => document.getElementById(id);
+
+// ===== Fotos optimizadas =====
+// Las fotos de assets/ tienen una copia liviana en .webp dentro de una carpeta "opt".
+// Si la copia no existe (foto nueva), el navegador vuelve sola a la original.
+function optimizedSrc(src) {
+  if (typeof src !== "string") return "";
+  const m = src.match(/^(assets\/(?:players|gallery|mvp))\/([^/]+)\.(png|jpe?g)$/i);
+  return m ? `${m[1]}/opt/${m[2]}.webp` : src;
+}
+function imgAttrs(src) {
+  const opt = optimizedSrc(src);
+  return opt !== src ? `src="${opt}" data-fallback="${src}"` : `src="${src}"`;
+}
+document.addEventListener("error", (event) => {
+  const img = event.target;
+  if (img.tagName !== "IMG" || !img.dataset.fallback) return;
+  const original = img.dataset.fallback;
+  delete img.dataset.fallback;
+  img.src = original;
+}, true);
+
+// ===== Fechas legibles =====
+const monthShort = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+const monthLong = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+function formatDate(iso, long = false) {
+  if (!iso) return "";
+  const [y, m, d] = iso.split("-").map(Number);
+  return long ? `${d} de ${monthLong[m - 1]} de ${y}` : `${d} ${monthShort[m - 1]} ${y}`;
+}
+
+// ===== Goles por equipo, contados desde los goleadores cargados =====
+function teamGoals(match) {
+  const a = match.scorers.filter((id) => match.teamA.includes(id)).length;
+  const b = match.scorers.filter((id) => match.teamB.includes(id)).length;
+  const outcome = match.scoreA > match.scoreB ? "A" : match.scoreB > match.scoreA ? "B" : "draw";
+  const derived = a > b ? "A" : b > a ? "B" : "draw";
+  const ok = match.teamA.length > 0 && match.teamB.length > 0 && (a + b) > 0 && derived === outcome;
+  return { a, b, ok };
+}
+
+function winnerSide(match) {
+  return match.scoreA > match.scoreB ? "A" : match.scoreB > match.scoreA ? "B" : "draw";
+}
+
+function firstSundayOf(year) {
+  const d = new Date(Number(year), 0, 1);
+  while (d.getDay() !== 0) d.setDate(d.getDate() + 1);
+  return localIsoDate(d);
+}
+
+function seasonEmpty(season, panel) {
+  const prev = String(Number(currentSeason) - 1);
+  if (season !== currentSeason) return empty("No hay datos para esta temporada.");
+  return `<div class="season-empty">
+    <p><strong>La temporada ${currentSeason} todavía no empezó.</strong> El primer domingo es el ${formatDate(firstSundayOf(currentSeason), true)}.</p>
+    ${state.matches.some((m) => m.date.startsWith(prev)) ? `<button class="link-btn" type="button" data-season-jump="${panel}:${prev}">Ver ${prev}</button>` : ""}
+  </div>`;
+}
+
+function playerAvatar(p, size = "") {
+  if (!p) return `<span class="avatar-sm ${size}"></span>`;
+  return `<span class="avatar-sm ${size}">${p.photo ? `<img ${imgAttrs(p.photo)} alt="" loading="lazy" style="object-position:${p.photoFocus || "center 22%"}">` : initials(p.nickname)}</span>`;
+}
+
+function formPills(results) {
+  const names = { V: "Victoria", E: "Empate", D: "Derrota" };
+  return results.map((r) => `<span class="form-pill ${r}" title="${names[r] || r}">${r}</span>`).join("");
+}
 const avg = (nums) => Math.round(nums.reduce((a, b) => a + Number(b), 0) / nums.length);
 const pct = (wins, played) => played ? Math.round((wins / played) * 100) : 0;
 const byId = (id) => state.players.find((p) => p.id === id);
@@ -298,7 +367,7 @@ function updateCloudStatus(message) {
     updateAdminVisibility();
     return;
   }
-  $("auth-status").textContent = currentUser ? `Admin: ${currentUser.email}` : "Modo público";
+  $("auth-status").textContent = currentUser ? `Admin: ${currentUser.email}` : "";
   $("login-open").classList.toggle("hidden", Boolean(currentUser));
   $("logout-button").classList.toggle("hidden", !currentUser);
   $("cloud-save").disabled = !currentUser;
@@ -646,45 +715,25 @@ function currentStreak(results) {
 function renderSeasonProgress(stats) {
   const el = document.getElementById("season-progress");
   if (!el) return;
-  const year = new Date().getFullYear();
+  const year = Number(currentSeason);
   const yearMatches = state.matches.filter((m) => m.date.startsWith(`${year}-`));
-  const totalSundays = sundaysOfYear(year).length;
-  const playedSundays = new Set(yearMatches.map((m) => m.date)).size;
-  const pct = totalSundays ? Math.round((playedSundays / totalSundays) * 100) : 0;
-  const yearStats = playerStats(yearMatches);
-  const topGoals = state.players.slice().sort((a, b) => (yearStats[b.id]?.goals || 0) - (yearStats[a.id]?.goals || 0))[0];
-  const topMvp = state.players.slice().sort((a, b) => (yearStats[b.id]?.mvp || 0) - (yearStats[a.id]?.mvp || 0))[0];
+  const sundays = sundaysOfYear(year);
+  const played = new Set(yearMatches.map((m) => m.date));
+  const todayIso = localIsoDate(new Date());
+  const ticks = sundays.map((s) => {
+    const cls = played.has(s.iso) ? "played" : s.iso <= todayIso ? "missed" : "";
+    return `<i class="${cls}" title="${s.day} ${s.month}${played.has(s.iso) ? ": se jugó" : ""}"></i>`;
+  }).join("");
   el.innerHTML = `
-    <div class="season-progress">
-      <div class="season-progress-top">
-        <span class="season-progress-title">⚽ Temporada ${year}</span>
-        <span class="season-progress-count">${playedSundays} domingos jugados de ${totalSundays} · ${yearMatches.length} partido${yearMatches.length !== 1 ? "s" : ""}</span>
-      </div>
-      <div class="season-progress-bar-track">
-        <div class="season-progress-bar-fill" style="width:${pct}%"></div>
-      </div>
-      <div class="season-progress-leaders">
-        <div class="season-leader">
-          <span class="season-leader-icon">⚽</span>
-          <div>
-            <div class="season-leader-name">${topGoals ? topGoals.nickname : "—"}</div>
-            <div class="season-leader-label">Goleador ${year} · ${topGoals ? yearStats[topGoals.id]?.goals : 0} goles</div>
-          </div>
-        </div>
-        <div class="season-leader">
-          <span class="season-leader-icon">🌟</span>
-          <div>
-            <div class="season-leader-name">${topMvp ? topMvp.nickname : "—"}</div>
-            <div class="season-leader-label">MVP ${year} · ${topMvp ? yearStats[topMvp.id]?.mvp : 0} premios</div>
-          </div>
-        </div>
-      </div>
+    <div class="season">
+      <p class="season-label"><strong>Temporada ${year}</strong> ${played.size} de ${sundays.length} domingos jugados</p>
+      <div class="season-ticks" aria-hidden="true">${ticks}</div>
     </div>
   `;
 }
 
 // ===== TABLA DE TEMPORADA =====
-let selectedTablaYear = String(new Date().getFullYear());
+let selectedTablaYear = currentSeason;
 
 function renderTablaYearOptions() {
   const select = document.getElementById("tabla-year");
@@ -692,8 +741,8 @@ function renderTablaYearOptions() {
   const years = rankingYears();
   if (!years.includes(selectedTablaYear) && selectedTablaYear !== "all") selectedTablaYear = years[0] || "all";
   select.innerHTML = [
-    `<option value="all"${selectedTablaYear === "all" ? " selected" : ""}>Todas</option>`,
-    ...years.map((y) => `<option value="${y}"${selectedTablaYear === y ? " selected" : ""}>${y}</option>`)
+    ...years.map((y) => `<option value="${y}"${selectedTablaYear === y ? " selected" : ""}>${y}</option>`),
+    `<option value="all"${selectedTablaYear === "all" ? " selected" : ""}>Todas</option>`
   ].join("");
 }
 
@@ -708,26 +757,26 @@ function renderTabla() {
     .map((p) => ({ p, s: stats[p.id] }))
     .sort((a, b) => b.s.points - a.s.points || b.s.wins - a.s.wins || b.s.goals - a.s.goals);
 
-  if (!rows.length) { el.innerHTML = `<p class="muted">No hay datos para esta temporada.</p>`; return; }
+  if (!rows.length) { el.innerHTML = seasonEmpty(selectedTablaYear, "tabla"); return; }
 
   el.innerHTML = `
     <table class="standings-table">
       <thead>
         <tr>
-          <th>#</th>
-          <th>Jugador</th>
-          <th>PJ</th>
-          <th>PG</th>
-          <th>PE</th>
-          <th>PP</th>
-          <th>Goles</th>
-          <th>Forma</th>
-          <th>Pts</th>
+          <th scope="col"><abbr title="Posición">#</abbr></th>
+          <th scope="col" class="standings-name">Jugador</th>
+          <th scope="col"><abbr title="Partidos jugados">PJ</abbr></th>
+          <th scope="col"><abbr title="Ganados">PG</abbr></th>
+          <th scope="col"><abbr title="Empatados">PE</abbr></th>
+          <th scope="col"><abbr title="Perdidos">PP</abbr></th>
+          <th scope="col">Goles</th>
+          <th scope="col">Forma</th>
+          <th scope="col">Pts</th>
         </tr>
       </thead>
       <tbody>
         ${rows.map(({ p, s }, i) => {
-          const form = s.last.slice(-5).map((r) => `<span class="form-pill ${r}">${r}</span>`).join("");
+          const form = formPills(s.last.slice(-5));
           const maxPts = rows[0]?.s.points || 1;
           const pct = Math.round((s.points / maxPts) * 100);
           const podiumClass = i === 0 ? "rank-gold" : i === 1 ? "rank-silver" : i === 2 ? "rank-bronze" : "";
@@ -735,7 +784,7 @@ function renderTabla() {
           return `
             <tr class="${podiumClass}">
               <td><span class="standings-pos ${posClass}">${i + 1}</span></td>
-              <td><strong>${p.nickname}</strong></td>
+              <td class="standings-name"><button class="link-btn" type="button" data-open-player="${p.id}">${p.nickname}</button></td>
               <td>${s.played}</td>
               <td>${s.wins}</td>
               <td>${s.draws}</td>
@@ -821,34 +870,24 @@ function renderHallOfFame() {
   if (!el) return;
   const stats = playerStats();
 
-  const topMvps = state.players.slice()
-    .sort((a, b) => (stats[b.id]?.mvp || 0) - (stats[a.id]?.mvp || 0))
-    .filter((p) => stats[p.id]?.mvp > 0)
+  const top = (key, filter = () => true) => state.players.slice()
+    .filter((p) => filter(p))
+    .sort((a, b) => (stats[b.id]?.[key] || 0) - (stats[a.id]?.[key] || 0))
+    .filter((p) => (stats[p.id]?.[key] || 0) > 0)
     .slice(0, 3);
 
-  const topScorers = state.players.slice()
-    .sort((a, b) => (stats[b.id]?.goals || 0) - (stats[a.id]?.goals || 0))
-    .filter((p) => stats[p.id]?.goals > 0)
-    .slice(0, 3);
+  const podium = (title, players, key, unit) => `
+    <section class="hof-section">
+      <h3 class="hof-section-title">${title}</h3>
+      ${players.length ? `<ol class="hof-podium">${players.map((p, i) => `
+        <li class="hof-card place-${i + 1}" data-open-player="${p.id}">
+          <span class="hof-card-rank">${i + 1}</span>
+          <span class="hof-card-photo">${p.photo ? `<img ${imgAttrs(p.photo)} alt="" loading="lazy" style="object-position:${p.photoFocus || "center 22%"}">` : initials(p.nickname)}</span>
+          <span class="hof-card-name">${p.nickname}</span>
+          <span class="hof-card-value">${stats[p.id][key]}<small>${unit}</small></span>
+        </li>`).join("")}</ol>` : empty("Sin datos todavía.")}
+    </section>`;
 
-  const topWinRate = state.players.slice()
-    .filter((p) => stats[p.id]?.played >= 10)
-    .sort((a, b) => (stats[b.id]?.winRate || 0) - (stats[a.id]?.winRate || 0))
-    .slice(0, 3);
-
-  const trophies = ["🥇", "🥈", "🥉"];
-
-  const hofCards = (players, key, suffix, icon) => players.map((p, i) => `
-    <div class="hof-card" data-open-player="${p.id}">
-      <span class="hof-card-trophy">${trophies[i]}</span>
-      <div class="hof-card-value">${stats[p.id][key]}${suffix}</div>
-      <div class="hof-card-name">${p.nickname}</div>
-      <div class="hof-card-label">${icon}</div>
-      <span class="hof-card-rank">${i + 1}</span>
-    </div>
-  `).join("");
-
-  // Records section
   const mostGoalsMatch = (() => {
     let best = null;
     state.matches.forEach((m) => {
@@ -878,33 +917,28 @@ function renderHallOfFame() {
   const mostPlayed = state.players.slice()
     .sort((a, b) => (stats[b.id]?.played || 0) - (stats[a.id]?.played || 0))[0];
 
+  const record = (value, name, label) => `
+    <div class="hof-record">
+      <span class="hof-record-value">${value}</span>
+      <span class="hof-record-name">${name}</span>
+      <span class="hof-record-label">${label}</span>
+    </div>`;
+
   el.innerHTML = `
-    <div class="hof-section">
-      <div class="hof-section-title">🌟 Reyes del MVP</div>
-      <div class="hof-grid">
-        ${topMvps.length ? hofCards(topMvps, "mvp", "", "premios MVP") : "<p class='muted'>Sin datos</p>"}
-      </div>
+    <div class="hof-columns">
+      ${podium("Más veces MVP", top("mvp"), "mvp", " MVP")}
+      ${podium("Más goles", top("goals"), "goals", " goles")}
+      ${podium("Mejor porcentaje de victorias", top("winRate", (p) => stats[p.id]?.played >= 10), "winRate", "%")}
     </div>
-    <div class="hof-section">
-      <div class="hof-section-title">⚽ Máximos goleadores</div>
-      <div class="hof-grid">
-        ${topScorers.length ? hofCards(topScorers, "goals", "", "goles totales") : "<p class='muted'>Sin datos</p>"}
-      </div>
-    </div>
-    <div class="hof-section">
-      <div class="hof-section-title">🏆 Mejores win rates (mín. 10 PJ)</div>
-      <div class="hof-grid">
-        ${topWinRate.length ? hofCards(topWinRate, "winRate", "%", "win rate") : "<p class='muted'>Sin datos</p>"}
-      </div>
-    </div>
-    <div class="hof-section">
-      <div class="hof-section-title">📜 Records históricos</div>
+    <p class="hint">Porcentaje de victorias con un mínimo de 10 partidos jugados. Cuenta todas las temporadas.</p>
+    <section class="hof-section">
+      <h3 class="hof-section-title">Récords</h3>
       <div class="hof-record-grid">
-        ${mostGoalsMatch ? `<div class="hof-record"><span class="hof-record-icon">🔥</span><div><div class="hof-record-value">${mostGoalsMatch.goals}</div><div class="hof-record-name">${byId(mostGoalsMatch.id)?.nickname || "—"}</div><div class="hof-record-label">Máx. goles en un partido (${mostGoalsMatch.date})</div></div></div>` : ""}
-        ${longestStreak ? `<div class="hof-record"><span class="hof-record-icon">📈</span><div><div class="hof-record-value">${longestStreak.streak}V</div><div class="hof-record-name">${longestStreak.p.nickname}</div><div class="hof-record-label">Racha ganadora más larga</div></div></div>` : ""}
-        ${mostPlayed ? `<div class="hof-record"><span class="hof-record-icon">💪</span><div><div class="hof-record-value">${stats[mostPlayed.id]?.played}</div><div class="hof-record-name">${mostPlayed.nickname}</div><div class="hof-record-label">Más partidos jugados</div></div></div>` : ""}
+        ${mostGoalsMatch ? record(mostGoalsMatch.goals, byId(mostGoalsMatch.id)?.nickname || "—", `goles en un partido, el ${formatDate(mostGoalsMatch.date)}`) : ""}
+        ${longestStreak ? record(longestStreak.streak, longestStreak.p.nickname, "victorias seguidas") : ""}
+        ${mostPlayed ? record(stats[mostPlayed.id]?.played, mostPlayed.nickname, "partidos jugados") : ""}
       </div>
-    </div>
+    </section>
   `;
 }
 
@@ -923,62 +957,184 @@ function renderAll() {
   renderGallery();
   renderTabla();
   renderHallOfFame();
+  if (typeof renderVotacion === "function") renderVotacion();
   updateAdminVisibility();
 }
 
 function renderDashboard() {
-  const year = String(new Date().getFullYear());
+  const year = currentSeason;
   const seasonMatches = state.matches.filter(m => m.date.startsWith(year));
   const stats = playerStats(seasonMatches);
-  const totalGoals = state.matches.reduce((sum, m) => sum + m.scorers.length, 0);
+  const totalGoals = seasonMatches.reduce((sum, m) => sum + m.scorers.length, 0);
   $("dashboard-stats").innerHTML = [
-    ["Jugadores", state.players.length],
-    ["Partidos", state.matches.length],
-    ["Goles", totalGoals],
-    ["Promedio gol/partido", state.matches.length ? (totalGoals / state.matches.length).toFixed(1) : "0.0"]
-  ].map(([label, value]) => `<article class="stat"><strong>${value}</strong><span>${label}</span></article>`).join("");
-
-  // Hero stats bar
-  const hParts = document.getElementById("hstat-partidos");
-  const hGoles = document.getElementById("hstat-goles");
-  const hJug = document.getElementById("hstat-jugadores");
-  if (hParts) hParts.textContent = state.matches.length;
-  if (hGoles) hGoles.textContent = totalGoals;
-  if (hJug) hJug.textContent = state.players.length;
+    ["partidos", seasonMatches.length],
+    ["goles", totalGoals],
+    ["goles por partido", seasonMatches.length ? (totalGoals / seasonMatches.length).toFixed(1).replace(".", ",") : "0"],
+    ["jugadores", state.players.length]
+  ].map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join("");
+  const started = seasonMatches.length > 0;
+  $("dashboard").dataset.seasonStarted = String(started);
+  if (!started) {
+    const days = Math.max(0, Math.round((new Date(firstSundayOf(currentSeason) + "T12:00:00") - new Date()) / 86400000));
+    $("dashboard-stats").innerHTML = [
+      [days === 1 ? "día para el primer partido" : "días para el primer partido", days],
+      ["domingos por jugar", sundaysOfYear(Number(currentSeason)).length],
+      ["jugadores", state.players.length]
+    ].map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join("");
+  }
 
   renderSeasonProgress(stats);
-
+  renderHomeLast();
+  renderHomeTable(seasonMatches, year);
   renderTopScorer();
 
-  $("featured-players").innerHTML = state.players
-    .slice()
+  const ranked = state.players
+    .filter((p) => stats[p.id]?.played)
     .sort((a, b) => (stats[b.id]?.points || 0) - (stats[a.id]?.points || 0))
-    .slice(0, 5)
-    .map((p) => {
-      const photo = playerPhotoMap[p.id];
-      const focus = playerPhotoFocusMap[p.id] || "center 20%";
-      const avatarHtml = photo
-        ? `<img src="${photo}" alt="${p.nickname}" style="object-position:${focus}">`
-        : p.nickname[0];
-      return `<div class="featured-player-row">
-        <div class="featured-player-avatar">${avatarHtml}</div>
-        <div>
-          <div class="featured-player-name">${p.nickname}</div>
-          <div class="muted" style="font-size:.78rem;margin-top:2px">${stats[p.id].wins}V · ${stats[p.id].goals}G</div>
-        </div>
-        <span class="featured-player-pts">${stats[p.id].points}</span>
-      </div>`;
-    })
-    .join("") || empty("Cargá jugadores para ver destacados.");
+    .slice(0, 5);
+  if ($("featured-year")) $("featured-year").textContent = year;
+  $("featured-players").innerHTML = ranked.map((p) => {
+    const s = stats[p.id];
+    const avatar = p.photo
+      ? `<img ${imgAttrs(p.photo)} alt="" loading="lazy" style="object-position:${playerPhotoFocusMap[p.id] || p.photoFocus || "center 20%"}">`
+      : initials(p.nickname);
+    return `<button class="featured-player-row" type="button" data-open-player="${p.id}">
+        <span class="featured-player-avatar">${avatar}</span>
+        <span class="featured-player-text">
+          <span class="featured-player-name">${p.nickname}</span>
+          <span class="featured-player-meta">${s.wins} ganados, ${s.goals} goles, ${s.points} puntos</span>
+        </span>
+        <span class="standings-form">${formPills(s.last.slice(-5))}</span>
+        <span class="featured-player-pts" title="Puntos">${s.points}</span>
+      </button>`;
+  }).join("") || seasonEmpty(year, "tabla");
   renderHomeNews();
   renderHomeGallery();
+}
+
+function renderSeasonStart(el) {
+  const prev = String(Number(currentSeason) - 1);
+  const prevMatches = state.matches.filter((m) => m.date.startsWith(`${prev}-`));
+  const s = playerStats(prevMatches);
+  const active = state.players.filter((p) => s[p.id]?.played);
+  const champ = active.slice().sort((a, b) => s[b.id].points - s[a.id].points || s[b.id].wins - s[a.id].wins || s[b.id].goals - s[a.id].goals)[0];
+  const scorer = active.slice().sort((a, b) => s[b.id].goals - s[a.id].goals)[0];
+  const mvp = active.slice().sort((a, b) => s[b.id].mvp - s[a.id].mvp || s[b.id].goals - s[a.id].goals)[0];
+  const honor = (label, p, value) => p ? `
+    <button class="honor" type="button" data-open-player="${p.id}">
+      <span class="honor-photo">${p.photo ? `<img ${imgAttrs(p.photo)} alt="" loading="lazy" style="object-position:${p.photoFocus || "center 22%"}">` : initials(p.nickname)}</span>
+      <span class="honor-text">
+        <span class="honor-label">${label}</span>
+        <span class="honor-name">${p.nickname}</span>
+        <span class="honor-value">${value}</span>
+      </span>
+    </button>` : "";
+  el.innerHTML = `
+    <article class="season-start">
+      <div class="pecheras">
+        <div class="pechera pechera-blanca">
+          <span class="pechera-name">${currentSeason}</span>
+          <p class="pechera-result">Arranca el ${formatDate(firstSundayOf(currentSeason), true)}</p>
+          <p class="pechera-players">Todas las estadísticas vuelven a cero. Lo de años anteriores queda guardado y se ve eligiendo la temporada.</p>
+        </div>
+        <div class="pechera pechera-negra">
+          <span class="pechera-name">Medias</span>
+          <p class="pechera-result">Votación abierta hasta el 10 de enero</p>
+          <p class="pechera-players">Cada uno vota con su código personal la media de los demás. Los arqueros se votan aparte.</p>
+          <button class="btn btn-invert small" type="button" data-tab-jump="votacion">Ir a la votación</button>
+        </div>
+      </div>
+      ${prevMatches.length && champ ? `
+      <section class="season-wrap" aria-labelledby="wrap-title">
+        <div class="block-head">
+          <h2 id="wrap-title">Así terminó ${prev}</h2>
+          <button class="link-btn" type="button" data-season-jump="tabla:${prev}">Tabla final</button>
+        </div>
+        <div class="honors">
+          ${honor("Campeón de la tabla", champ, `${s[champ.id].points} puntos en ${s[champ.id].played} partidos`)}
+          ${honor("Goleador", scorer, `${s[scorer.id].goals} goles`)}
+          ${honor("Más veces figura", mvp, `${s[mvp.id].mvp} veces`)}
+        </div>
+      </section>` : ""}
+    </article>`;
+}
+
+function renderHomeLast() {
+  const el = $("home-last");
+  if (!el) return;
+  if (!state.matches.some((m) => m.date.startsWith(`${currentSeason}-`))) { renderSeasonStart(el); return; }
+  const last = state.matches.slice().sort((a, b) => b.date.localeCompare(a.date))[0];
+  if (!last) { el.innerHTML = ""; return; }
+  const side = winnerSide(last);
+  const goals = teamGoals(last);
+  const names = (ids) => ids.map((id) => byId(id)?.nickname).filter(Boolean);
+  const scorersFor = (ids) => {
+    const counts = last.scorers.filter((id) => ids.includes(id)).reduce((map, id) => { map[id] = (map[id] || 0) + 1; return map; }, {});
+    return Object.entries(counts).sort((a, b) => b[1] - a[1])
+      .map(([id, n]) => `${byId(id)?.nickname || "?"}${n > 1 ? ` ${n}` : ""}`).join(", ");
+  };
+  const team = (key, label, ids) => {
+    const won = side === key;
+    const list = names(ids);
+    const scorers = scorersFor(ids);
+    return `
+      <div class="pechera pechera-${key === "A" ? "blanca" : "negra"}${won ? " won" : ""}">
+        <div class="pechera-head">
+          <span class="pechera-name">${label}</span>
+          ${goals.ok ? `<span class="pechera-score">${key === "A" ? goals.a : goals.b}</span>` : ""}
+        </div>
+        <p class="pechera-result">${won ? "Ganó" : side === "draw" ? "Empató" : "Perdió"}</p>
+        ${list.length ? `<p class="pechera-players">${list.join(", ")}</p>` : `<p class="pechera-players">Sin lista cargada</p>`}
+        ${scorers ? `<p class="pechera-scorers"><span>Goles:</span> ${scorers}</p>` : ""}
+      </div>`;
+  };
+  const mvp = byId(last.mvp);
+  el.innerHTML = `
+    <article class="last-match" data-open-match="${last.id}">
+      <header class="last-match-head">
+        <h2>Último domingo</h2>
+        <p>${formatDate(last.date, true)}${last.venue ? `, ${last.venue}` : ""}</p>
+      </header>
+      <div class="pecheras">
+        ${team("A", "Blanco", last.teamA)}
+        ${team("B", "Negro", last.teamB)}
+      </div>
+      ${mvp ? `<p class="last-match-mvp">Figura: <strong>${mvp.nickname}</strong>${last.goalOfMatch && byId(last.goalOfMatch) ? `. Gol de la fecha: <strong>${byId(last.goalOfMatch).nickname}</strong>` : ""}</p>` : ""}
+    </article>`;
+}
+
+function renderHomeTable(matches, year) {
+  const el = $("home-table");
+  if (!el) return;
+  if ($("home-table-year")) $("home-table-year").textContent = year;
+  const stats = playerStats(matches);
+  const rows = state.players
+    .filter((p) => stats[p.id]?.played > 0)
+    .map((p) => ({ p, s: stats[p.id] }))
+    .sort((a, b) => b.s.points - a.s.points || b.s.wins - a.s.wins || b.s.goals - a.s.goals)
+    .slice(0, 6);
+  if (!rows.length) { el.innerHTML = seasonEmpty(year, "tabla"); return; }
+  el.innerHTML = `
+    <table class="mini-table">
+      <thead><tr><th scope="col">#</th><th scope="col" class="standings-name">Jugador</th><th scope="col"><abbr title="Partidos jugados">PJ</abbr></th><th scope="col">Forma</th><th scope="col">Pts</th></tr></thead>
+      <tbody>${rows.map(({ p, s }, i) => `
+        <tr>
+          <td class="pos">${i + 1}</td>
+          <td class="standings-name"><button class="link-btn with-avatar" type="button" data-open-player="${p.id}">${playerAvatar(p)}<span>${p.nickname}</span></button></td>
+          <td>${s.played}</td>
+          <td><span class="standings-form">${formPills(s.last.slice(-5))}</span></td>
+          <td class="pts">${s.points}</td>
+        </tr>`).join("")}
+      </tbody>
+    </table>`;
 }
 
 function renderTopScorer() {
   const el = document.getElementById("home-scorer");
   if (!el) return;
 
-  const year = String(new Date().getFullYear());
+  const year = currentSeason;
+  if ($("home-scorer-year")) $("home-scorer-year").textContent = year;
   const seasonMatches = state.matches.filter(m => m.date.startsWith(year));
   const goals = {};
   seasonMatches.forEach(m => m.scorers.forEach(id => { goals[id] = (goals[id] || 0) + 1; }));
@@ -986,47 +1142,37 @@ function renderTopScorer() {
     .sort((a, b) => b[1] - a[1])
     .filter(([id]) => byId(id));
 
-  if (!ranked.length) { el.innerHTML = ""; return; }
+  if (!ranked.length) { el.innerHTML = seasonEmpty(year, "rankings"); return; }
 
   const [playerId, goalCount] = ranked[0];
   const player = byId(playerId);
-
   const photo = player.featurePhoto || playerPhotoMap[playerId];
-  const adminBtn = `<button class="photo-upload-btn" data-upload-scorer-photo="${playerId}" data-admin-only title="Cambiar foto">📷</button>`;
-
   const maxGoals = ranked[0][1];
-  const listRows = ranked.slice(0, 8).map(([id, g], i) => {
+  const listRows = ranked.slice(1, 8).map(([id, g], i) => {
     const p = byId(id);
-    if (!p) return "";
     const barPct = Math.round((g / maxGoals) * 100);
-    const medals = ["🥇","🥈","🥉"];
-    const pos = i < 3 ? `<span class="scorer-medal">${medals[i]}</span>` : `<span class="scorer-pos">${i + 1}</span>`;
     return `
-      <div class="scorer-row">
-        ${pos}
-        <span class="scorer-name">${p.nickname}</span>
-        <div class="scorer-bar-wrap">
-          <div class="scorer-bar" style="width:${barPct}%"></div>
-        </div>
+      <li class="scorer-row">
+        <span class="scorer-pos">${i + 2}</span>
+        <button class="scorer-name link-btn with-avatar" type="button" data-open-player="${id}">${playerAvatar(p)}<span>${p.nickname}</span></button>
+        <span class="scorer-bar-wrap" aria-hidden="true"><span class="scorer-bar" style="width:${barPct}%"></span></span>
         <span class="scorer-goals">${g}</span>
-      </div>`;
+      </li>`;
   }).join("");
 
   el.innerHTML = `
-    <div class="home-news-card home-scorer-card">
-      ${photo ? `<img class="home-news-photo" src="${photo}" alt="${player.nickname}" style="object-fit:contain;object-position:center center">` : `<div class="home-news-photo-placeholder">⚽</div>`}
-      <div class="home-news-gradient"></div>
-      ${adminBtn}
-      <div class="home-news-body">
-        <div class="home-news-badge home-scorer-badge">Goleador ${year}</div>
-        <div class="home-news-mvp-name">${player.nickname}</div>
-        <p class="home-scorer-stat">${goalCount} goles en la temporada</p>
+    <div class="scorer-leader">
+      <button class="scorer-leader-photo" type="button" data-open-player="${playerId}" aria-label="Ver ficha de ${player.nickname}">
+        ${photo ? `<img ${imgAttrs(photo)} alt="" loading="lazy">` : initials(player.nickname)}
+      </button>
+      <div class="scorer-leader-text">
+        <span class="scorer-leader-goals">${goalCount}</span>
+        <span class="scorer-leader-name">${player.nickname}</span>
+        <span class="muted">goles en ${year}</span>
+        <button class="photo-upload-btn link-btn" type="button" data-upload-scorer-photo="${playerId}" data-admin-only>Cambiar foto</button>
       </div>
     </div>
-    <div class="scorer-list">
-      <p class="scorer-list-title">Tabla de goleadores ${year}</p>
-      ${listRows}
-    </div>`;
+    <ol class="scorer-list" start="2">${listRows}</ol>`;
 }
 
 function renderHomeNews() {
@@ -1037,40 +1183,44 @@ function renderHomeNews() {
   const featured = sorted.find(m => m.newsText && m.newsText.trim())
     || sorted.find(m => m.mvp);
 
-  if (!featured) { el.innerHTML = ""; return; }
+  if (!featured) { el.innerHTML = empty("Todavía no hay figuras cargadas."); return; }
 
   const photo = featured.newsPhoto || (featured.mvp ? (mvpNewsPhotoMap[featured.mvp] || playerPhotoMap[featured.mvp]) : null);
   const player = featured.mvp ? byId(featured.mvp) : null;
-  const newsText = featured.newsText || (featured.mvp ? mvpDefaultNewsText[featured.mvp] : null) || "";
-  const meses = ["Ene","Feb","Mar","Abr","May","Jun","Jul","Ago","Sep","Oct","Nov","Dic"];
-  const [y, mo, day] = featured.date.split("-");
-  const dateLabel = `${day} ${meses[Number(mo)-1]} ${y}`;
-  const adminBtn = `<button class="photo-upload-btn" data-upload-news-photo="${featured.id}" data-admin-only title="Cambiar foto">📷</button>`;
+  let newsText = featured.newsText || (featured.mvp ? mvpDefaultNewsText[featured.mvp] : null) || "";
+  if (!newsText && player) {
+    const onA = featured.teamA.includes(player.id);
+    const onB = featured.teamB.includes(player.id);
+    const side = winnerSide(featured);
+    const goalsHere = featured.scorers.filter((id) => id === player.id).length;
+    const team = onA ? "Blanco" : onB ? "Negro" : "";
+    const result = !team ? "" : side === "draw" ? `Empató con ${team}` : (side === "A") === onA ? `Ganó con ${team}` : `Perdió con ${team}`;
+    const goalsText = goalsHere ? `${goalsHere === 1 ? "metió un gol" : `metió ${goalsHere} goles`}` : "";
+    newsText = [result, goalsText].filter(Boolean).join(" y ");
+    newsText = newsText ? `${newsText} y fue la figura del domingo.` : "Fue la figura del domingo.";
+  }
 
   el.innerHTML = `
-    <div class="home-news-card">
-      ${photo
-        ? `<img class="home-news-photo" src="${photo}" alt="${player?.nickname || 'MVP'}">`
-        : `<div class="home-news-photo-placeholder">⚽</div>`
-      }
-      <div class="home-news-gradient"></div>
-      ${adminBtn}
-      <div class="home-news-body">
-        <div class="home-news-badge">MVP · ${dateLabel}</div>
-        <p class="home-news-text">${newsText}</p>
-        ${player ? `<div class="home-news-mvp-name">${player.nickname}</div>` : ""}
+    <article class="news">
+      <div class="news-photo">
+        ${photo ? `<img ${imgAttrs(photo)} alt="${player?.nickname || "Figura de la fecha"}" loading="lazy">` : `<span class="news-photo-empty">${player ? initials(player.nickname) : ""}</span>`}
       </div>
-    </div>`;
+      <div class="news-body">
+        <p class="news-date">${formatDate(featured.date, true)}</p>
+        ${player ? `<h3 class="news-name"><button class="link-btn" type="button" data-open-player="${player.id}">${player.nickname}</button></h3>` : ""}
+        ${newsText ? `<p class="news-text">${newsText}</p>` : ""}
+        <button class="photo-upload-btn link-btn" type="button" data-upload-news-photo="${featured.id}" data-admin-only>Cambiar foto</button>
+      </div>
+    </article>`;
 }
 
 function renderHomeGallery() {
-  const selected = galleryImages.slice(0, 5);
+  const selected = [...(state.galleryUploads || []), ...galleryImages].slice(0, 6);
   $("home-gallery-carousel").innerHTML = selected.map((src, index) => `
-    <figure class="gallery-slide ${index === gallerySlideIndex % selected.length ? "active" : ""}">
-      <img src="${src}" alt="Foto de Movimiento Balon ${index + 1}">
+    <figure class="photo-strip-item">
+      <img ${imgAttrs(src)} alt="Foto del grupo ${index + 1}" loading="lazy" data-lightbox-src="${src}">
     </figure>
   `).join("");
-  startGalleryTimer();
 }
 
 function startGalleryTimer() {
@@ -1081,22 +1231,49 @@ function startGalleryTimer() {
   }, 10000);
 }
 
+const positionShort = { goalkeeper: "ARQ", defense: "DEF", fullback: "LAT", midfielder: "MED", forward: "DEL", winger: "EXT" };
+
+// Nombre corto para la carta: el apodo entre comillas si lo hay, si no el apellido.
+function cardName(p) {
+  const name = p.nickname || "";
+  const quoted = name.match(/"([^"]+)"/);
+  if (quoted) return quoted[1];
+  const words = name.replace(/,/g, "").trim().split(/\s+/);
+  return words.length > 1 ? words.slice(0, -1).join(" ") : name;
+}
+
+function fifaCard(p, { interactive = true } = {}) {
+  const positions = playerPositions(p);
+  const pos = positionShort[positions[0]] || "JUG";
+  const isKeeper = positions[0] === "goalkeeper" || p.position === "Arquero";
+  const stats = isKeeper
+    ? [["EST", p.pace], ["REF", p.shooting], ["SAQ", p.passing], ["MAN", p.dribbling], ["POS", p.defense], ["FIS", p.physical]]
+    : [["RIT", p.pace], ["TIR", p.shooting], ["PAS", p.passing], ["REG", p.dribbling], ["DEF", p.defense], ["FIS", p.physical]];
+  const attrs = interactive ? `data-open-player="${p.id}" tabindex="0" role="button" aria-label="${p.nickname}, media ${rating(p)}, ${playerPositionSummary(p)}. Ver ficha"` : "";
+  return `
+    <article class="fut ${cardVisualClass(p)}" ${attrs}>
+      <div class="fut-top">
+        <span class="fut-rating">${rating(p)}</span>
+        <span class="fut-pos">${pos}</span>
+        <img class="fut-badge" src="assets/logo/movimiento-balon.webp" alt="" loading="lazy">
+      </div>
+      <div class="fut-photo">${p.photo ? `<img ${imgAttrs(p.photo)} alt="" loading="lazy" style="object-position:${p.photoFocus || "center 22%"}">` : `<span>${initials(p.nickname)}</span>`}</div>
+      <h3 class="fut-name">${cardName(p)}</h3>
+      <dl class="fut-stats">${stats.map(([k, v]) => `<div><dd>${v}</dd><dt>${k}</dt></div>`).join("")}</dl>
+    </article>`;
+}
+
 function renderPlayers() {
-  $("player-cards").innerHTML = state.players.map((p) => `
-    <article class="player-card ${cardVisualClass(p)}" data-open-player="${p.id}">
-      <span class="card-watermark">MB</span>
-      <div class="card-top">
-        <div><div class="rating">${rating(p)}</div><strong>${cardRoleLabel(p)}</strong></div>
-        <div class="avatar">${p.photo ? `<img src="${p.photo}" alt="${p.nickname}" style="--photo-focus: ${p.photoFocus || "center 22%"}">` : initials(p.nickname)}</div>
-      </div>
-      <h3>${p.nickname}</h3>
-      ${attributeGrid(p)}
+  const sorted = state.players.slice().sort((a, b) => rating(b) - rating(a) || a.nickname.localeCompare(b.nickname));
+  $("player-cards").innerHTML = sorted.map((p) => `
+    <div class="fut-slot">
+      ${fifaCard(p)}
       <div class="card-actions" data-admin-only>
-        <button class="text-btn" type="button" data-edit-player="${p.id}">Editar</button>
-        <button class="text-btn danger" type="button" data-delete-player="${p.id}">Eliminar</button>
+        <button class="link-btn" type="button" data-edit-player="${p.id}">Editar</button>
+        <button class="link-btn danger" type="button" data-delete-player="${p.id}">Eliminar</button>
       </div>
-    </article>
-  `).join("") || empty("No hay jugadores. Empeza cargando el plantel.");
+    </div>
+  `).join("") || empty("No hay jugadores. Empezá cargando el plantel.");
 }
 
 function cardVisualClass(player) {
@@ -1116,9 +1293,9 @@ function cardTier(player) {
 
 function attributeGrid(player) {
   const labels = player.position === "Arquero"
-    ? [["EST", player.pace], ["REF", player.shooting], ["SAQ", player.passing], ["MAN", player.dribbling], ["POS", player.defense], ["FIS", player.physical]]
-    : [["RIT", player.pace], ["TIR", player.shooting], ["PAS", player.passing], ["REG", player.dribbling], ["DEF", player.defense], ["FIS", player.physical]];
-  return `<div class="attrs">${labels.map(([label, value]) => `<span>${label} ${value}</span>`).join("")}</div>`;
+    ? [["EST", "Estirada", player.pace], ["REF", "Reflejos", player.shooting], ["SAQ", "Saque", player.passing], ["MAN", "Mano", player.dribbling], ["POS", "Posicionamiento", player.defense], ["FIS", "Físico", player.physical]]
+    : [["RIT", "Ritmo", player.pace], ["TIR", "Tiro", player.shooting], ["PAS", "Pase", player.passing], ["REG", "Regate", player.dribbling], ["DEF", "Defensa", player.defense], ["FIS", "Físico", player.physical]];
+  return `<dl class="attrs">${labels.map(([abbr, name, value]) => `<div><dt><abbr title="${name}">${abbr}</abbr></dt><dd>${value}</dd></div>`).join("")}</dl>`;
 }
 
 function renderMatches() {
@@ -1126,37 +1303,43 @@ function renderMatches() {
 }
 
 function matchRow(m) {
-  const names = (ids) => ids.map((id) => byId(id)?.nickname || "Jugador eliminado").join(" | ");
+  const names = (ids) => ids.map((id) => byId(id)?.nickname || "Jugador eliminado").join(", ");
+  const side = winnerSide(m);
+  const goals = teamGoals(m);
+  const mvp = byId(m.mvp)?.nickname;
+  const gdp = m.goalOfMatch ? byId(m.goalOfMatch)?.nickname : "";
+  const team = (key, label, ids) => `
+    <div class="sheet-team ${key === "A" ? "blanca" : "negra"}${side === key ? " won" : ""}">
+      <p class="sheet-team-name">${label}${goals.ok ? ` <span class="sheet-score">${key === "A" ? goals.a : goals.b}</span>` : ""}${side === key ? ` <span class="sheet-win">ganó</span>` : ""}</p>
+      <p class="sheet-players">${names(ids) || "Sin lista cargada"}</p>
+    </div>`;
   return `
-    <article class="match-card" data-open-match="${m.id}">
-      <div class="match-card-head">
-        <div>
-          <p class="eyebrow">${m.date}</p>
-          <h3>${m.venue || "Sin sede"}</h3>
+    <article class="match-card" data-open-match="${m.id}" tabindex="0" role="button" aria-label="Ver partido del ${formatDate(m.date, true)}">
+      <div class="match-card-date">
+        <span class="match-day">${Number(m.date.slice(8, 10))}</span>
+        <span class="match-month">${monthShort[Number(m.date.slice(5, 7)) - 1]} ${m.date.slice(0, 4)}</span>
+      </div>
+      <div class="match-card-main">
+        <div class="sheet">
+          ${team("A", "Blanco", m.teamA)}
+          ${team("B", "Negro", m.teamB)}
         </div>
-        <span class="winner-badge ${matchOutcome(m) === "Empate" ? "draw" : ""}">${matchOutcome(m)}</span>
-      </div>
-      <div class="match-teams">
-        <div class="match-team-card white"><h4>Equipo Blanco</h4><p>${names(m.teamA) || "-"}</p></div>
-        <div class="match-team-card black"><h4>Equipo Negro</h4><p>${names(m.teamB) || "-"}</p></div>
-      </div>
-      <div class="match-highlights">
-        <span class="modal-pill">Goleadores: ${scorerSummaryText(m.scorers)}</span>
-        <span class="modal-pill">MVP: ${byId(m.mvp)?.nickname || "-"}</span>
-        ${m.goalOfMatch ? `<span class="modal-pill">⭐ ${byId(m.goalOfMatch)?.nickname || "—"}</span>` : ""}
-      </div>
-      ${m.comment ? `<p>${m.comment}</p>` : ""}
-      <div class="match-actions" data-admin-only>
-        <button class="text-btn" onclick="event.stopPropagation(); editMatch('${m.id}')">Editar</button>
-        <button class="text-btn danger" onclick="event.stopPropagation(); deleteMatch('${m.id}')">Eliminar</button>
+        <p class="match-meta">
+          ${side === "draw" ? "<strong>Empate.</strong> " : ""}Goles: ${scorerSummaryText(m.scorers)}${mvp ? `. Figura: <strong>${mvp}</strong>` : ""}${gdp ? `. Gol de la fecha: ${gdp}` : ""}${m.venue && m.venue !== "Brown" ? `. ${m.venue}` : ""}
+        </p>
+        ${m.comment ? `<p class="match-comment">${m.comment}</p>` : ""}
+        <div class="match-actions" data-admin-only>
+          <button class="link-btn" type="button" onclick="event.stopPropagation(); editMatch('${m.id}')">Editar</button>
+          <button class="link-btn danger" type="button" onclick="event.stopPropagation(); deleteMatch('${m.id}')">Eliminar</button>
+        </div>
       </div>
     </article>
   `;
 }
 
 function matchOutcome(match) {
-  if (match.scoreA > match.scoreB) return "Gano Equipo Blanco";
-  if (match.scoreB > match.scoreA) return "Gano Equipo Negro";
+  if (match.scoreA > match.scoreB) return "Ganó Blanco";
+  if (match.scoreB > match.scoreA) return "Ganó Negro";
   return "Empate";
 }
 
@@ -1167,13 +1350,13 @@ function outcomeToScore(outcome) {
 }
 
 function scorerSummaryText(ids) {
-  if (!ids.length) return "-";
+  if (!ids.length) return "sin cargar";
   const counts = ids.reduce((map, id) => {
     const name = byId(id)?.nickname || "Jugador eliminado";
     map[name] = (map[name] || 0) + 1;
     return map;
   }, {});
-  return Object.entries(counts).map(([name, count]) => `${name}${count > 1 ? ` x${count}` : ""}`).join(" | ");
+  return Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([name, count]) => `${name}${count > 1 ? ` ${count}` : ""}`).join(", ");
 }
 
 function renderRankings() {
@@ -1182,25 +1365,25 @@ function renderRankings() {
   const stats = playerStats(matches);
   const rows = state.players.map((p) => ({ p, s: stats[p.id], rating: rating(p), streakScore: streakScore(stats[p.id].streak) }));
   const boards = [
-    ["Goleadores", "goals"], ["MVP", "mvp"], ["Gol del partido", "golDelPartido"], ["Victorias", "wins"],
-    ["Win rate", "winRate", "%", "winRate"], ["Puntos", "points", "", "points"], ["Puntos por partido", "pointsAvg"],
-    ["Partidos jugados", "played"], ["Rachas", "streak", "", "streakScore"], ["Promedio goles", "goalAvg"], ["Media", "rating"]
+    ["Goles", "goals"], ["Veces figura", "mvp"], ["Gol de la fecha", "golDelPartido"], ["Victorias", "wins"],
+    ["Porcentaje de victorias", "winRate", "%", "winRate"], ["Puntos", "points", "", "points"], ["Puntos por partido", "pointsAvg"],
+    ["Partidos jugados", "played"], ["Racha actual", "streak", "", "streakScore"], ["Goles por partido", "goalAvg"], ["Media de la carta", "rating"]
   ];
+  if (!matches.length) { $("ranking-grid").innerHTML = seasonEmpty(selectedRankingYear, "rankings"); return; }
   $("ranking-grid").innerHTML = boards.map(([title, key, suffix = "", sortKey = key]) => rankCard(title, rows, key, suffix, sortKey)).join("");
 }
 
 function rankingYears() {
-  return [...new Set(state.matches.map((match) => match.date.slice(0, 4)))].sort((a, b) => b.localeCompare(a));
+  return [...new Set([currentSeason, ...state.matches.map((match) => match.date.slice(0, 4))])].sort((a, b) => b.localeCompare(a));
 }
 
 function latestSeason() {
-  return rankingYears()[0] || String(new Date().getFullYear());
+  return currentSeason;
 }
 
 function normalizeSeason(value) {
   if (value === "all") return "all";
-  const latest = latestSeason();
-  return value === latest ? value : latest;
+  return rankingYears().includes(value) ? value : currentSeason;
 }
 
 function seasonMatches(value) {
@@ -1214,15 +1397,17 @@ function seasonLabel(value) {
   return season === "all" ? "Todas" : season;
 }
 
+function seasonOptionsHtml(selected) {
+  return [
+    ...rankingYears().map((year) => `<option value="${year}"${selected === year ? " selected" : ""}>${year}</option>`),
+    `<option value="all"${selected === "all" ? " selected" : ""}>Todas</option>`
+  ].join("");
+}
+
 function renderSeasonOptions(id, selected) {
   const select = $(id);
-  if (!select) return normalizeSeason(selected);
   const season = normalizeSeason(selected);
-  const latest = latestSeason();
-  select.innerHTML = [
-    `<option value="${latest}"${season === latest ? " selected" : ""}>${latest}</option>`,
-    `<option value="all"${season === "all" ? " selected" : ""}>Todas</option>`
-  ].join("");
+  if (select) select.innerHTML = seasonOptionsHtml(season);
   return season;
 }
 
@@ -1249,8 +1434,8 @@ function renderRankingYearOptions() {
   const years = rankingYears();
   if (!years.includes(selectedRankingYear) && selectedRankingYear !== "all") selectedRankingYear = years[0] || "all";
   $("ranking-year").innerHTML = [
-    `<option value="all"${selectedRankingYear === "all" ? " selected" : ""}>Todos</option>`,
-    ...years.map((year) => `<option value="${year}"${selectedRankingYear === year ? " selected" : ""}>${year}</option>`)
+    ...years.map((year) => `<option value="${year}"${selectedRankingYear === year ? " selected" : ""}>${year}</option>`),
+    `<option value="all"${selectedRankingYear === "all" ? " selected" : ""}>Todos</option>`
   ].join("");
 }
 
@@ -1273,10 +1458,9 @@ function renderCalendar() {
   $("calendar-grid").innerHTML = sundays.map((day) => {
     const matches = matchesByDate[day.iso] || [];
     return `
-      <button class="sunday-card ${matches.length ? "has-match" : ""} ${selectedCalendarDate === day.iso ? "active" : ""}" type="button" data-calendar-date="${day.iso}">
+      <button class="sunday-card ${matches.length ? `has-match win-${winnerSide(matches[0])}` : ""} ${selectedCalendarDate === day.iso ? "active" : ""}" type="button" data-calendar-date="${day.iso}" aria-label="${day.day} ${day.month}${matches.length ? `, ${matchOutcome(matches[0])}` : ", sin partido"}">
         <span>${day.month}</span>
         <strong>${day.day}</strong>
-        <small>${matches.length ? `${matches.length} partido${matches.length > 1 ? "s" : ""}` : "Domingo"}</small>
       </button>
     `;
   }).join("");
@@ -1317,13 +1501,10 @@ function renderCalendarDetail(matches, date) {
     return;
   }
   if (!matches.length) {
-    $("calendar-detail").innerHTML = `<h3>${date}</h3>${empty("Domingo sin partido cargado.")}`;
+    $("calendar-detail").innerHTML = `<p><strong>${formatDate(date, true)}</strong>. No hay partido cargado.</p>`;
     return;
   }
-  $("calendar-detail").innerHTML = `
-    <h3>${date}</h3>
-    <p class="muted">${matches.length} partido${matches.length > 1 ? "s" : ""} cargado${matches.length > 1 ? "s" : ""}. Tocá el domingo resaltado para abrir la vista del partido.</p>
-  `;
+  $("calendar-detail").innerHTML = `<p><strong>${formatDate(date, true)}</strong>. ${matchOutcome(matches[0])}. <button class="link-btn" type="button" data-open-match="${matches[0].id}">Ver partido</button></p>`;
 }
 
 function openMatchModal(match) {
@@ -1341,35 +1522,36 @@ function playerNamesList(ids) {
 }
 
 function calendarMatchDetail(match) {
-  const teamList = (ids) => playerNamesList(ids).map((name) => `<li>${name}</li>`).join("") || "<li>Sin jugadores cargados</li>";
-  return `
-    <section>
-      <div class="match-modal-head">
-        <p class="eyebrow">${match.date} | ${match.venue || "Sin sede"}</p>
-        <h2 id="modal-title">Equipo Blanco vs Equipo Negro</h2>
-        <div class="match-score"><strong>${matchOutcome(match)}</strong></div>
-      </div>
-      <div class="pitch-layout">
-        <aside class="modal-team">
-          <h3>Equipo Blanco</h3>
-          <ul>${teamList(match.teamA)}</ul>
-        </aside>
-        <div class="football-pitch" aria-label="Campo de futbol">
-          <span class="pitch-label">Movimiento Balon</span>
+  const side = winnerSide(match);
+  const goals = teamGoals(match);
+  const team = (key, label, ids) => {
+    const list = playerNamesList(ids).map((name) => `<li>${name}</li>`).join("") || "<li>Sin jugadores cargados</li>";
+    const scorers = match.scorers.filter((id) => ids.includes(id));
+    return `
+      <div class="pechera pechera-${key === "A" ? "blanca" : "negra"}${side === key ? " won" : ""}">
+        <div class="pechera-head">
+          <span class="pechera-name">${label}</span>
+          ${goals.ok ? `<span class="pechera-score">${key === "A" ? goals.a : goals.b}</span>` : ""}
         </div>
-        <aside class="modal-team">
-          <h3>Equipo Negro</h3>
-          <ul>${teamList(match.teamB)}</ul>
-        </aside>
+        <p class="pechera-result">${side === key ? "Ganó" : side === "draw" ? "Empató" : "Perdió"}</p>
+        <ul class="pechera-list">${list}</ul>
+        ${scorers.length ? `<p class="pechera-scorers"><span>Goles:</span> ${scorerSummaryText(scorers)}</p>` : ""}
+      </div>`;
+  };
+  return `
+    <section class="match-detail">
+      <p class="modal-kicker">${formatDate(match.date, true)}${match.venue ? `, ${match.venue}` : ""}</p>
+      <h2 id="modal-title">${matchOutcome(match)}</h2>
+      <div class="pecheras">
+        ${team("A", "Blanco", match.teamA)}
+        ${team("B", "Negro", match.teamB)}
       </div>
-      <div class="modal-stats">
-        <h3>Estadisticas del partido</h3>
-        <p><strong>Goleadores</strong></p>
-        <div class="modal-stat-line">${scorerPills(match.scorers)}</div>
-        <p><strong>MVP</strong></p>
-        <div class="modal-stat-line"><span class="modal-pill">${byId(match.mvp)?.nickname || "Sin MVP"}</span></div>
-        ${match.goalOfMatch ? `<p><strong>⭐ Gol del partido</strong></p><div class="modal-stat-line"><span class="modal-pill">${byId(match.goalOfMatch)?.nickname || "—"}</span></div>` : ""}
-      </div>
+      <dl class="match-facts">
+        <div><dt>Figura</dt><dd>${byId(match.mvp)?.nickname || "Sin cargar"}</dd></div>
+        ${match.goalOfMatch ? `<div><dt>Gol de la fecha</dt><dd>${byId(match.goalOfMatch)?.nickname || "—"}</dd></div>` : ""}
+        ${match.scorers.length ? "" : `<div><dt>Goles</dt><dd>Sin cargar</dd></div>`}
+      </dl>
+      ${match.comment ? `<p class="match-comment">${match.comment}</p>` : ""}
     </section>
   `;
 }
@@ -1388,11 +1570,18 @@ function scorerPills(ids) {
 
 function rankCard(title, rows, key, suffix = "", sortKey = key) {
   const sorted = rows.slice().sort((a, b) => Number(b.s[sortKey] ?? b[sortKey] ?? 0) - Number(a.s[sortKey] ?? a[sortKey] ?? 0));
-  return `<article class="rank-card"><h3>${title}</h3>${sorted.slice(0, 8).map((row, i) => {
-    const value = row.s[key] ?? row[key];
-    const playedInfo = (key === "winRate" || key === "points") ? ` <small>(${row.s.played} PJ)</small>` : "";
-    return `<div class="rank-line"><span>${i + 1}. ${row.p.nickname}</span><strong>${value}${suffix}${playedInfo}</strong></div>`;
-  }).join("") || empty("Sin datos")}</article>`;
+  const fmt = (row) => `${String(row.s[key] ?? row[key]).replace(/^(\d+)\.(\d+)$/, "$1,$2")}${suffix}`;
+  const lead = sorted[0];
+  return `<article class="rank-card"><h3>${title}</h3>
+    ${lead ? `<button class="rank-lead" type="button" data-open-player="${lead.p.id}">
+      ${playerAvatar(lead.p, "lg")}
+      <span class="rank-lead-name">${lead.p.nickname}</span>
+      <span class="rank-lead-value">${fmt(lead)}</span>
+    </button>` : ""}
+    <ol class="rank-list" start="2">${sorted.slice(1, 8).map((row) => {
+    const playedInfo = (key === "winRate" || key === "points") ? ` <small>${row.s.played} PJ</small>` : "";
+    return `<li class="rank-line"><button class="link-btn" type="button" data-open-player="${row.p.id}">${row.p.nickname}</button><strong>${fmt(row)}${playedInfo}</strong></li>`;
+  }).join("")}</ol></article>`;
 }
 
 function streakScore(streak) {
@@ -1404,7 +1593,7 @@ function streakScore(streak) {
 
 function renderDraw() {
   $("confirmed-list").innerHTML = state.players.map((p) => `
-    <label class="check-tile"><input type="checkbox" value="${p.id}"> ${p.nickname} <span class="muted">${rating(p)} ${playerPositionSummary(p)}</span></label>
+    <label class="check-tile"><input type="checkbox" value="${p.id}"><span class="check-name">${p.nickname}</span><span class="check-meta">${rating(p)}, ${playerPositionSummary(p)}</span></label>
   `).join("") || empty("Primero carga jugadores.");
   updateDrawCounter();
 }
@@ -1430,7 +1619,7 @@ function renderDrawResult(keeperTotal) {
     teamBox("Equipo Blanco", teamA, kTotal, "teamA"),
     teamBox("Equipo Negro", teamB, kTotal, "teamB")
   ].join("");
-  const adminBoxes = isAdmin() ? `<div class="admin-draw-view"><p class="eyebrow" style="grid-column:1/-1;margin:0 0 4px">Vista admin — medias internas</p>${[
+  const adminBoxes = isAdmin() ? `<div class="admin-draw-view"><p class="admin-draw-note">Vista admin, con medias internas. Arrastrá un jugador sobre otro para cambiarlos.</p>${[
     teamBox("Equipo Blanco", teamA, kTotal, "", true),
     teamBox("Equipo Negro", teamB, kTotal, "", true)
   ].join("")}</div>` : "";
@@ -1772,23 +1961,33 @@ function teamBox(title, team, keeperTotal = 0, teamKey = "", adminView = false) 
   const media = team.length ? avg(team.map(ratingFn)) : 0;
   const adjusted = adminView ? avg(team.map(drawRating)) + (keeperTotal === 1 && keeperCount(team) === 1 ? 2 : 0) : adjustedTeamMedia(team, keeperTotal);
   const stats = playerStats();
-  const goals = teamGoalPower(team, stats).toFixed(2);
-  const adjustedText = adjusted !== media ? ` | Media ajustada ${adjusted}` : "";
+  const goals = teamGoalPower(team, stats).toFixed(2).replace(".", ",");
+  const tone = title.includes("Blanco") ? "blanca" : "negra";
   const rows = team.map((p) => {
     const attr = !adminView && isAdmin() && teamKey ? ` draggable="true" data-player-id="${p.id}" data-team="${teamKey}"` : "";
-    return `<div class="rank-line draw-player-row"${attr}><span>${p.nickname}</span><strong>${ratingFn(p)} ${playerPositionSummary(p)}</strong></div>`;
+    return `<li class="draw-player-row"${attr}><span>${p.nickname}</span><small>${ratingFn(p)}, ${playerPositionSummary(p)}</small></li>`;
   }).join("");
-  return `<article class="team-box${adminView ? " team-box--admin" : ""}"><h3>${title} | Media ${media}${adjustedText} | G/P ${goals}</h3>${rows}</article>`;
+  return `<article class="team-box pechera-${tone}${adminView ? " team-box--admin" : ""}">
+    <h3>${title.replace("Equipo ", "")}</h3>
+    <dl class="team-box-stats">
+      <div><dt>Media</dt><dd>${media}</dd></div>
+      ${adjusted !== media ? `<div><dt>Ajustada</dt><dd>${adjusted}</dd></div>` : ""}
+      <div><dt>Goles por partido</dt><dd>${goals}</dd></div>
+    </dl>
+    <ol class="team-box-list">${rows}</ol>
+  </article>`;
 }
 
 function renderPairs() {
   renderPairsSeasonOptions();
   const minimum = pairsMinimumPlayed();
   const pairs = pairStats(pairsSeasonMatches()).filter((pair) => pair.played >= minimum);
+  if ($("pairs-min")) $("pairs-min").textContent = minimum;
+  if (!pairsSeasonMatches().length) { $("pairs-grid").innerHTML = seasonEmpty(selectedPairsSeason, "pairs"); return; }
   $("pairs-grid").innerHTML = [
-    pairCard(`Mejores duplas | Min. ${minimum} PJ`, pairs.slice().sort((a, b) => b.winRate - a.winRate || b.played - a.played)),
-    pairCard(`Peores duplas | Min. ${minimum} PJ`, pairs.slice().sort((a, b) => a.winRate - b.winRate || b.played - a.played)),
-    pairCard(`Goles combinados | Min. ${minimum} PJ`, pairs.slice().sort((a, b) => b.goals - a.goals))
+    pairCard(`Las que más ganan`, pairs.slice().sort((a, b) => b.winRate - a.winRate || b.played - a.played)),
+    pairCard(`Las que menos ganan`, pairs.slice().sort((a, b) => a.winRate - b.winRate || b.played - a.played)),
+    pairCard(`Las más goleadoras`, pairs.slice().sort((a, b) => b.goals - a.goals), "goals")
   ].join("");
 }
 
@@ -1825,26 +2024,17 @@ function pairStats(matches = state.matches) {
   return [...map.values()].map((p) => ({ ...p, winRate: pct(p.wins, p.played) })).filter((p) => p.played);
 }
 
-function pairCard(title, pairs) {
-  return `<article class="pair-board"><h3>${title}</h3><div class="pair-list">${pairs.slice(0, 8).map((pair) => {
+function pairCard(title, pairs, metric = "winRate") {
+  return `<article class="pair-board"><h3>${title}</h3><ol class="pair-list">${pairs.slice(0, 8).map((pair) => {
     const names = pair.ids.map((id) => byId(id)?.nickname || "Jugador");
     return `
-      <button class="pair-card" type="button" data-pair-key="${pair.ids.join("|")}">
-        <span class="pair-rate">${pair.winRate}%</span>
-        <span>
-          <span class="pair-names">
-            <span>${names[0]}</span>
-            <small>con</small>
-            <span>${names[1]}</span>
-          </span>
-          <span class="pair-metrics">
-            <span class="pair-chip">${pair.wins}/${pair.played} ganados</span>
-            <span class="pair-chip">${pair.goals} goles juntos</span>
-          </span>
-        </span>
-      </button>
+      <li><button class="pair-card" type="button" data-pair-key="${pair.ids.join("|")}">
+        <span class="pair-names">${names[0]} <small>y</small> ${names[1]}</span>
+        <span class="pair-metrics">${metric === "goals" ? `${pair.goals} goles en ${pair.played} partidos, ${pair.winRate}% ganados` : `${pair.wins} de ${pair.played} ganados, ${pair.goals} goles`}</span>
+        <span class="pair-rate">${metric === "goals" ? pair.goals : `${pair.winRate}%`}</span>
+      </button></li>
     `;
-  }).join("") || empty("Sin duplas todavia.")}</div></article>`;
+  }).join("") || `<li>${empty("Sin duplas todavía.")}</li>`}</ol></article>`;
 }
 
 function openPairModal(pairKey) {
@@ -1858,37 +2048,28 @@ function pairDetail(pair) {
   const names = pair.ids.map((id) => byId(id)?.nickname || "Jugador");
   return `
     <section>
-      <div class="pair-detail-head">
-        <p class="eyebrow">Desglose de dupla</p>
-        <h2 id="modal-title">${names[0]} + ${names[1]}</h2>
-        <div class="pair-summary">
-          <span class="modal-pill">${pair.winRate}% win rate</span>
-          <span class="modal-pill">${pair.wins}/${pair.played} partidos ganados</span>
-          <span class="modal-pill">${pair.goals} goles combinados</span>
-        </div>
-      </div>
-      <div class="pair-breakdown">
-        ${pair.matches.slice().sort((a, b) => a.date.localeCompare(b.date)).map((match) => pairMatchDetail(match, pair.ids)).join("")}
-      </div>
+      <p class="modal-kicker">Dupla</p>
+      <h2 id="modal-title">${names[0]} y ${names[1]}</h2>
+      <dl class="match-facts">
+        <div><dt>Victorias</dt><dd>${pair.winRate}%</dd></div>
+        <div><dt>Ganados</dt><dd>${pair.wins} de ${pair.played}</dd></div>
+        <div><dt>Goles juntos</dt><dd>${pair.goals}</dd></div>
+      </dl>
+      <ol class="pair-breakdown">
+        ${pair.matches.slice().sort((a, b) => b.date.localeCompare(a.date)).map((match) => pairMatchDetail(match, pair.ids)).join("")}
+      </ol>
     </section>
   `;
 }
 
 function pairMatchDetail(match, ids) {
-  const split = match.goals.map((row) => {
-    const name = byId(row.id)?.nickname || "Jugador";
-    return `<span class="modal-pill">${name}: ${row.goals}</span>`;
-  }).join("");
-  const total = match.goals.reduce((sum, row) => sum + row.goals, 0);
+  const split = match.goals.filter((row) => row.goals).map((row) => `${byId(row.id)?.nickname || "Jugador"} ${row.goals}`).join(", ");
   return `
-    <article class="pair-match-card">
-      <strong>${match.date}</strong>
-      <div>
-        <p><strong>${match.won ? "Victoria" : "Sin victoria"}</strong> | ${match.venue || "Sin sede"} | Equipo ${match.side}</p>
-        <div class="pair-goal-split">${split}</div>
-      </div>
-      <span class="pair-rate">${total}</span>
-    </article>
+    <li class="pair-match-card ${match.won ? "won" : ""}">
+      <span class="pair-match-date">${formatDate(match.date)}</span>
+      <span>${match.won ? "Ganaron" : "No ganaron"} con ${match.side === "A" ? "Blanco" : "Negro"}</span>
+      <span class="muted">${split ? `Goles: ${split}` : "Sin goles"}</span>
+    </li>
   `;
 }
 
@@ -1909,11 +2090,8 @@ function playerDetail(player) {
   return `
     <section class="player-profile" data-player-profile="${player.id}">
       <div class="player-profile-hero ${cardVisualClass(player)}">
-        <div class="player-profile-photo">
-          ${player.photo ? `<img src="${player.photo}" alt="${player.nickname}" style="--photo-focus: ${player.photoFocus || "center 22%"}">` : initials(player.nickname)}
-        </div>
+        <div class="player-profile-card">${fifaCard(player, { interactive: false })}</div>
         <div>
-          <p class="eyebrow">Ficha ampliada</p>
           <h2 id="modal-title">${player.nickname}</h2>
           <div class="player-profile-meta">
             <span class="profile-rating">${rating(player)}</span>
@@ -1921,21 +2099,20 @@ function playerDetail(player) {
             <span>${player.foot}</span>
             <label class="profile-season-filter">Stats
               <select id="profile-pair-season">
-                <option value="${latestSeason()}"${season === latestSeason() ? " selected" : ""}>${latestSeason()}</option>
-                <option value="all"${season === "all" ? " selected" : ""}>Todas</option>
+                ${seasonOptionsHtml(season)}
               </select>
             </label>
           </div>
-          <button class="secondary" type="button" data-edit-player-modal="${player.id}" data-admin-only>Editar jugador</button>
+          <button class="btn btn-line small" type="button" data-edit-player-modal="${player.id}" data-admin-only>Editar jugador</button>
         </div>
       </div>
       ${radarChart(player)}
       <div class="player-profile-stats">
         <article><span>Goles</span><strong>${stats.goals}</strong></article>
         <article><span>Partidos</span><strong>${stats.played}</strong></article>
-        <article><span>Win rate</span><strong>${stats.winRate}%</strong></article>
+        <article><span>Victorias</span><strong>${stats.winRate}%</strong></article>
         <article><span>Puntos</span><strong>${stats.points}</strong></article>
-        ${stats.golDelPartido ? `<article><span>⭐ Gol del partido</span><strong>${stats.golDelPartido}</strong></article>` : ""}
+        ${stats.golDelPartido ? `<article><span>Gol de la fecha</span><strong>${stats.golDelPartido}</strong></article>` : ""}
       </div>
       ${positionRows.length ? `
         <div class="position-rating-grid">
@@ -1968,8 +2145,7 @@ function playerGalleryPanel(player) {
   return `
     <article class="player-gallery-card">
       <div class="detail-card-head">
-        <p class="eyebrow">Galeria personal</p>
-        <h3>Fotos de ${player.nickname}</h3>
+        <h3>Fotos</h3>
       </div>
       <div class="player-gallery-preview">
         ${images.length
@@ -1978,13 +2154,13 @@ function playerGalleryPanel(player) {
             <img id="player-gallery-image" src="${images[0]}" alt="Foto de ${player.nickname}" data-lightbox-src="${images[0]}">
             <button class="gallery-nav next" type="button" data-gallery-step="1" aria-label="Foto siguiente">&rsaquo;</button>
           `
-          : `<div class="player-gallery-empty">Todavia no hay fotos cargadas para este jugador.</div>`}
+          : `<div class="player-gallery-empty">Todavía no hay fotos de ${player.nickname}.</div>`}
       </div>
       <div class="player-gallery-actions">
         <span>${images.length} foto${images.length === 1 ? "" : "s"}</span>
         <div class="player-gallery-buttons">
-          <button class="secondary" type="button" data-open-player-gallery="${player.id}">Ver galeria completa</button>
-          <button class="primary" type="button" data-upload-player-gallery="${player.id}" data-admin-only>Subir fotos</button>
+          <button class="btn btn-line small" type="button" data-open-player-gallery="${player.id}">Ver todas</button>
+          <button class="btn small" type="button" data-upload-player-gallery="${player.id}" data-admin-only>Subir fotos</button>
         </div>
       </div>
     </article>
@@ -2025,9 +2201,9 @@ function openPlayerGallery(playerId) {
   $("match-modal-content").innerHTML = `
     <section class="player-gallery-detail">
       <div class="match-modal-head">
-        <p class="eyebrow">Galeria personal</p>
+        <p class="modal-kicker">Fotos</p>
         <h2 id="modal-title">${player.nickname}</h2>
-        <button class="ghost dark" type="button" data-back-player="${player.id}">Volver a ficha</button>
+        <button class="btn btn-line small" type="button" data-back-player="${player.id}">Volver a la ficha</button>
       </div>
       <div class="player-gallery-grid">
         ${images.map((src, index) => `
@@ -2105,15 +2281,13 @@ function playerPairPanel(playerId, matches, season) {
   return `
     <article class="player-detail-card">
       <div class="detail-card-head">
-        <p class="eyebrow">Duplas</p>
-        <h3>Socios que mejor le funcionan | ${seasonLabel(season)}</h3>
+        <h3>Con quién mejor le va <small>${seasonLabel(season)}</small></h3>
       </div>
       <div class="profile-list">
         ${best.map(playerPairRow).join("") || empty("Todavia no tiene duplas cargadas.")}
       </div>
       <div class="detail-card-head compact">
-        <p class="eyebrow">A mejorar</p>
-        <h3>Duplas dificiles</h3>
+        <h3>Con quién le cuesta</h3>
       </div>
       <div class="profile-list">
         ${hard.map(playerPairRow).join("") || empty("No tiene duplas complicadas cargadas.")}
@@ -2128,7 +2302,7 @@ function playerPairRow(pair) {
     <div class="player-pair-row">
       <div>
         <strong>${teammate}</strong>
-        <small>${pair.wins}/${pair.played} ganados | ${pair.goals} goles juntos</small>
+        <small>${pair.wins} de ${pair.played} ganados, ${pair.goals} goles juntos</small>
       </div>
       <span>${pair.winRate}%</span>
     </div>
@@ -2144,8 +2318,7 @@ function playerLastMatchesPanel(playerId, matches) {
   return `
     <article class="player-detail-card">
       <div class="detail-card-head">
-        <p class="eyebrow">Forma reciente</p>
-        <h3>Ultimos 4 partidos</h3>
+        <h3>Últimos 4 partidos</h3>
       </div>
       <div class="profile-list">
         ${rows.map((match) => playerLastMatchRow(match, playerId)).join("") || empty("Todavia no jugo partidos.")}
@@ -2161,11 +2334,11 @@ function playerLastMatchRow(match, playerId) {
   return `
     <div class="player-last-match ${result.className}">
       <div>
-        <strong>${match.date}</strong>
-        <small>Equipo ${side} | ${match.venue || "Sin sede"}</small>
+        <strong>${formatDate(match.date)}</strong>
+        <small>Con ${side}</small>
       </div>
-      <span>${result.label}</span>
-      <b>${goals} gol${goals === 1 ? "" : "es"}</b>
+      <span class="result-label">${result.label}</span>
+      <b>${goals ? `${goals} gol${goals === 1 ? "" : "es"}` : ""}</b>
     </div>
   `;
 }
@@ -2186,10 +2359,11 @@ function playerGoalsInMatch(match, playerId) {
 function renderRivalries() {
   selectedRivalrySeason = renderSeasonOptions("rivalry-season", selectedRivalrySeason);
   const matches = seasonMatches(selectedRivalrySeason);
+  if (!matches.length) { $("rivalry-grid").innerHTML = seasonEmpty(selectedRivalrySeason, "rivalries"); return; }
   const data = rivalryStats(matches);
   $("rivalry-grid").innerHTML = [
-    rivalryCard(`Historial jugador contra jugador | ${seasonLabel(selectedRivalrySeason)}`, data.slice().sort((a, b) => b.played - a.played)),
-    rivalryCard(`Lo tiene en el bolsillo | ${seasonLabel(selectedRivalrySeason)}`, data.slice().sort((a, b) => b.gap - a.gap)),
+    rivalryCard(`Los que más se cruzaron`, data.slice().sort((a, b) => b.played - a.played)),
+    rivalryCard(`Lo tiene en el bolsillo`, data.slice().sort((a, b) => b.gap - a.gap)),
     keeperSlayerCard(matches)
   ].join("");
 }
@@ -2216,9 +2390,9 @@ function touchRival(map, player, rival, match, side) {
 }
 
 function rivalryCard(title, rows) {
-  return `<article class="rank-card"><h3>${title}</h3>${rows.slice(0, 8).map((r) => `
-    <div class="rank-line"><span>${shortPlayerName(r.player)} vs ${shortPlayerName(r.rival)}<br><small>${r.played} PJ | ${r.goals} goles</small></span><strong>${r.wins}-${r.losses}</strong></div>
-  `).join("") || empty("Sin enfrentamientos.")}</article>`;
+  return `<article class="rank-card"><h3>${title}</h3><ol class="rank-list">${rows.slice(0, 8).map((r) => `
+    <li class="rank-line"><span>${shortPlayerName(r.player)} <small>contra</small> ${shortPlayerName(r.rival)}<br><small>${r.played} partidos, ${r.goals} goles entre los dos</small></span><strong>${r.wins}-${r.losses}</strong></li>
+  `).join("") || `<li>${empty("Sin enfrentamientos.")}</li>`}</ol></article>`;
 }
 
 function shortPlayerName(id) {
@@ -2246,14 +2420,14 @@ function keeperSlayerCard(matches = state.matches) {
       goals: best ? best[1] : 0
     };
   });
-  return `<article class="rank-card"><h3>Verdugo del arquero | ${seasonLabel(selectedRivalrySeason)}</h3>${rows.map((row) => `
-    <div class="rank-line"><span>${shortPlayerName(row.keeperId)}<br><small>${keeperSlayerText(row)}</small></span><strong>${row.goals ? `${row.goals} goles` : "-"}</strong></div>
-  `).join("")}</article>`;
+  return `<article class="rank-card"><h3>Verdugo del arquero</h3><ol class="rank-list">${rows.map((row) => `
+    <li class="rank-line"><span>${shortPlayerName(row.keeperId)}<br><small>${keeperSlayerText(row)}</small></span><strong>${row.goals ? `${row.goals} goles` : "-"}</strong></li>
+  `).join("")}</ol></article>`;
 }
 
 function keeperSlayerText(row) {
-  if (!keeperHasMatches(row.keeperId, seasonMatches(selectedRivalrySeason))) return "aun no ha atajado";
-  if (!row.scorerId) return "todavia no recibio goles";
+  if (!keeperHasMatches(row.keeperId, seasonMatches(selectedRivalrySeason))) return "todavía no atajó";
+  if (!row.scorerId) return "todavía no recibió goles";
   return `${shortPlayerName(row.scorerId)} lo tiene de hijo`;
 }
 
@@ -2265,29 +2439,27 @@ function renderAwards() {
   selectedAwardsSeason = renderSeasonOptions("awards-season", selectedAwardsSeason);
   const matches = seasonMatches(selectedAwardsSeason).slice().filter((m) => m.mvp).sort((a, b) => b.date.localeCompare(a.date));
   if (!matches.length) {
-    $("awards-list").innerHTML = empty(`Todavia no hay MVP cargados para ${seasonLabel(selectedAwardsSeason)}.`);
+    $("awards-list").innerHTML = seasonEmpty(selectedAwardsSeason, "awards");
     return;
   }
-  $("awards-list").innerHTML = `<div class="mvp-grid">${matches.map((m) => `
-    <article class="mvp-card">
-      <div class="mvp-card-top">
-        <span class="mvp-date">${m.date}</span>
-        <span class="modal-pill">${m.venue || "Sin sede"}</span>
-      </div>
-      <div>
-        <p class="eyebrow">MVP</p>
-        <div class="mvp-name">${byId(m.mvp)?.nickname || "Jugador eliminado"}</div>
-      </div>
-      <span class="winner-badge ${matchOutcome(m) === "Empate" ? "draw" : ""}">${matchOutcome(m)}</span>
-    </article>
-  `).join("")}</div>`;
+  $("awards-list").innerHTML = `<ol class="mvp-grid">${matches.map((m) => {
+    const p = byId(m.mvp);
+    const side = m.teamA.includes(m.mvp) ? "blanca" : m.teamB.includes(m.mvp) ? "negra" : "";
+    return `
+    <li class="mvp-card" data-open-match="${m.id}" tabindex="0" role="button" aria-label="Ver partido del ${formatDate(m.date, true)}">
+      <span class="mvp-photo ${side}">${p?.photo ? `<img ${imgAttrs(p.photo)} alt="" loading="lazy" style="object-position:${p.photoFocus || "center 22%"}">` : initials(p?.nickname || "?")}</span>
+      <span class="mvp-name">${p?.nickname || "Jugador eliminado"}</span>
+      <span class="mvp-date">${formatDate(m.date)}</span>
+      <span class="mvp-result">${matchOutcome(m)}</span>
+    </li>`;
+  }).join("")}</ol>`;
 }
 
 function renderGallery() {
   const allImages = [...(state.galleryUploads || []), ...galleryImages];
   $("gallery-grid").innerHTML = allImages.map((src, index) => `
     <figure class="gallery-item">
-      <img src="${src}" alt="Foto de Movimiento Balon ${index + 1}" loading="lazy" data-lightbox-src="${src}">
+      <img ${imgAttrs(src)} alt="Foto del grupo ${index + 1}" loading="lazy" data-lightbox-src="${src}">
     </figure>
   `).join("");
 }
@@ -2544,9 +2716,9 @@ function renderMatchPlayerPicker() {
     const label = team === "white" ? "Blanco" : team === "black" ? "Negro" : "Libre";
     return `
       <button class="match-pick-card ${team}" type="button" data-match-player="${p.id}">
-        <span class="pick-avatar">${p.photo ? `<img src="${p.photo}" alt="${p.nickname}" style="--photo-focus: ${p.photoFocus || "center 22%"}">` : initials(p.nickname)}</span>
+        <span class="pick-avatar">${p.photo ? `<img ${imgAttrs(p.photo)} alt="" loading="lazy" style="--photo-focus: ${p.photoFocus || "center 22%"}">` : initials(p.nickname)}</span>
         <strong>${p.nickname}</strong>
-        <small>${rating(p)} | ${playerPositionSummary(p)}</small>
+        <small>${rating(p)}, ${playerPositionSummary(p)}</small>
         <em>${label}</em>
       </button>
     `;
@@ -2703,7 +2875,7 @@ function updatePositionRatingSummary() {
     return;
   }
   const best = Math.max(...rows.map((row) => row.value));
-  summary.innerHTML = `${rows.map((row) => `${row.label}: <strong>${row.value}</strong>`).join(" | ")} <span class="muted">Mejor sugerida: ${best}</span>`;
+  summary.innerHTML = `${rows.map((row) => `${row.label}: <strong>${row.value}</strong>`).join(", ")}. <span class="muted">Mejor sugerida: ${best}</span>`;
 }
 
 function applySuggestedRatingToForm() {
@@ -2730,8 +2902,7 @@ function updateFormStatLabels(player) {
 
 function revealPlayerForm() {
   const form = $("player-form");
-  document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.dataset.tab === "players"));
-  document.querySelectorAll(".panel").forEach((p) => p.classList.toggle("active", p.id === "players"));
+  showPanel("players");
   form.classList.remove("hidden");
   form.removeAttribute("hidden");
   requestAnimationFrame(() => {
@@ -2789,13 +2960,79 @@ window.deleteMatch = (id) => {
   renderAll();
 };
 
-document.querySelectorAll(".tab, [data-tab-jump]").forEach((button) => {
-  button.addEventListener("click", () => {
-    const id = button.dataset.tab || button.dataset.tabJump;
-    document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.dataset.tab === id));
-    document.querySelectorAll(".panel").forEach((p) => p.classList.toggle("active", p.id === id));
-    document.querySelector(".app-shell").scrollIntoView({ behavior: "smooth" });
+// ===== Navegación: 6 secciones, algunas con subsecciones =====
+const viewGroups = {
+  inicio: ["dashboard"],
+  plantel: ["players", "votacion"],
+  fechas: ["matches", "calendar", "awards"],
+  numeros: ["tabla", "rankings", "pairs", "rivalries", "leyendas"],
+  sorteo: ["draw"],
+  fotos: ["gallery"]
+};
+const panelLabels = {
+  players: "Cartas", votacion: "Votación de medias",
+  matches: "Partidos", calendar: "Calendario", awards: "Figuras",
+  tabla: "Tabla", rankings: "Rankings", pairs: "Duplas", rivalries: "Rivalidades", leyendas: "Salón de la fama"
+};
+const lastPanelInGroup = {};
+
+function groupOfPanel(panelId) {
+  return Object.keys(viewGroups).find((group) => viewGroups[group].includes(panelId)) || "inicio";
+}
+
+function showPanel(panelId, { updateHash = true, scroll = true } = {}) {
+  if (viewGroups[panelId]) panelId = lastPanelInGroup[panelId] || viewGroups[panelId][0];
+  if (!$(panelId)) panelId = "dashboard";
+  const group = groupOfPanel(panelId);
+  lastPanelInGroup[group] = panelId;
+  document.body.dataset.view = group;
+  document.querySelectorAll("[data-view]").forEach((b) => {
+    const active = b.dataset.view === group;
+    b.classList.toggle("active", active);
+    if (active) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
   });
+  document.querySelectorAll(".panel").forEach((p) => p.classList.toggle("active", p.id === panelId));
+  const subnav = $("subnav");
+  const panels = viewGroups[group];
+  if (panels.length > 1) {
+    subnav.hidden = false;
+    subnav.innerHTML = panels.map((id) => `<button class="subnav-item${id === panelId ? " active" : ""}" type="button" data-tab="${id}"${id === panelId ? ' aria-current="true"' : ""}>${panelLabels[id]}</button>`).join("");
+  } else {
+    subnav.hidden = true;
+    subnav.innerHTML = "";
+  }
+  if (updateHash) history.replaceState(null, "", panelId === "dashboard" ? location.pathname : `#${panelId}`);
+  if (scroll) window.scrollTo({ top: 0 });
+}
+
+document.addEventListener("click", (event) => {
+  const viewButton = event.target.closest("[data-view]");
+  if (viewButton) { showPanel(viewButton.dataset.view); return; }
+  const viewLink = event.target.closest("[data-view-link]");
+  if (viewLink) { event.preventDefault(); showPanel(viewLink.dataset.viewLink); return; }
+  const tabButton = event.target.closest("[data-tab], [data-tab-jump]");
+  if (tabButton) showPanel(tabButton.dataset.tab || tabButton.dataset.tabJump);
+});
+
+document.addEventListener("click", (event) => {
+  const jump = event.target.closest("[data-season-jump]");
+  if (!jump) return;
+  const [panel, year] = jump.dataset.seasonJump.split(":");
+  if (panel === "tabla") selectedTablaYear = year;
+  if (panel === "rankings") selectedRankingYear = year;
+  if (panel === "awards") selectedAwardsSeason = year;
+  if (panel === "pairs") selectedPairsSeason = year;
+  if (panel === "rivalries") selectedRivalrySeason = year;
+  renderAll();
+  showPanel(panel);
+});
+
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Enter" && event.key !== " ") return;
+  const target = event.target.closest("[role='button'][data-open-player], [role='button'][data-open-match]");
+  if (!target || target !== event.target) return;
+  event.preventDefault();
+  target.click();
 });
 
 $("calendar-grid").addEventListener("click", (event) => {
@@ -3082,7 +3319,7 @@ $("save-draw").addEventListener("click", () => {
   pendingDraw = null;
   $("draw-actions").classList.add("hidden");
   renderAll();
-  document.querySelector('[data-tab="matches"]').click();
+  showPanel("matches");
 });
 
 $("restore-roster").addEventListener("click", () => {
@@ -3174,7 +3411,7 @@ function openPasteResolver(unresolvedItems) {
       <select class="paste-resolve-select" data-resolve-index="${i}" data-resolve-team="${item.team}">
         <option value="">Ningún jugador</option>
         ${state.players.map((p) => {
-          const pre = item.candidates && item.candidates.some((c) => c.id === p.id) ? "⬤ " : "";
+          const pre = item.candidates && item.candidates.some((c) => c.id === p.id) ? "(parecido) " : "";
           return `<option value="${p.id}"${item.candidates && item.candidates[0]?.id === p.id ? " selected" : ""}>${pre}${p.nickname}</option>`;
         }).join("")}
       </select>
@@ -3318,14 +3555,17 @@ $("image-lightbox").addEventListener("click", (event) => {
   if (event.target.id === "image-lightbox") closeImageLightbox();
 });
 // Dark mode
-const savedTheme = localStorage.getItem("mb-theme") || "light";
-if (savedTheme === "dark") document.body.dataset.theme = "dark";
-document.getElementById("theme-toggle").textContent = savedTheme === "dark" ? "☀️" : "🌙";
+function applyTheme(theme) {
+  document.body.dataset.theme = theme;
+  const toggle = document.getElementById("theme-toggle");
+  toggle.setAttribute("aria-label", theme === "dark" ? "Cambiar a modo claro" : "Cambiar a modo oscuro");
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#121412" : "#f1f2ee");
+}
+applyTheme(localStorage.getItem("mb-theme") === "dark" ? "dark" : "light");
 document.getElementById("theme-toggle").addEventListener("click", () => {
-  const isDark = document.body.dataset.theme === "dark";
-  document.body.dataset.theme = isDark ? "light" : "dark";
-  document.getElementById("theme-toggle").textContent = isDark ? "🌙" : "☀️";
-  localStorage.setItem("mb-theme", isDark ? "light" : "dark");
+  const next = document.body.dataset.theme === "dark" ? "light" : "dark";
+  applyTheme(next);
+  localStorage.setItem("mb-theme", next);
 });
 
 // Tabla year selector
@@ -3348,6 +3588,10 @@ $("login-form").addEventListener("submit", (event) => {
 $("logout-button").addEventListener("click", logoutAdmin);
 
 renderAll();
+if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+showPanel(location.hash.slice(1) || "dashboard", { updateHash: false });
+window.addEventListener("load", () => window.scrollTo({ top: 0 }));
+window.addEventListener("hashchange", () => showPanel(location.hash.slice(1) || "dashboard", { updateHash: false }));
 setupSupabase();
 loadFromCloud({ quiet: true });
 
