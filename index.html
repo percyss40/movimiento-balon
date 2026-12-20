@@ -2,128 +2,131 @@
 <html lang="es">
   <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
-    <meta http-equiv="Pragma" content="no-cache">
-    <meta http-equiv="Expires" content="0">
-    <title>Movimiento Balon</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=3">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>Movimiento Balón</title>
+    <meta name="description" content="Partidos, tabla, goleadores y sorteo de equipos del fútbol de los domingos en Brown.">
+    <meta name="theme-color" content="#f1f2ee">
+    <link rel="icon" href="assets/logo/movimiento-balon.png">
+    <link rel="preload" href="fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="styles.css?v=5">
   </head>
   <body>
-    <header class="hero">
-      <nav class="topbar">
-        <div class="brand">
-          <span class="badge"><img src="assets/logo/movimiento-balon.png" alt="Movimiento Balon"></span>
-          <span>Movimiento Balon</span>
-        </div>
+    <a class="skip-link" href="#main">Ir al contenido</a>
+
+    <header class="masthead">
+      <div class="masthead-inner">
+        <a class="brand" href="#inicio" data-view-link="inicio">
+          <img src="assets/logo/movimiento-balon.webp" alt="" width="40" height="40">
+          <span class="brand-name">Movimiento Balón</span>
+        </a>
+
+        <nav class="mainnav" aria-label="Secciones">
+          <button class="mainnav-item" type="button" data-view="inicio">Inicio</button>
+          <button class="mainnav-item" type="button" data-view="plantel">Plantel</button>
+          <button class="mainnav-item" type="button" data-view="fechas">Fechas</button>
+          <button class="mainnav-item" type="button" data-view="numeros">Números</button>
+          <button class="mainnav-item" type="button" data-view="sorteo">Sorteo</button>
+          <button class="mainnav-item" type="button" data-view="fotos">Fotos</button>
+        </nav>
+
         <div class="auth-actions">
-          <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Cambiar tema" title="Modo oscuro">🌙</button>
-          <span id="auth-status">Modo local</span>
-          <button class="primary small" id="login-open" type="button">Ingresar</button>
-          <button class="ghost small hidden" id="logout-button" type="button">Salir</button>
+          <span id="auth-status" class="auth-status"></span>
+          <button class="icon-btn" id="theme-toggle" type="button" aria-label="Cambiar a modo oscuro">
+            <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/></svg>
+            <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>
+          </button>
+          <button class="btn btn-quiet small" id="login-open" type="button">Ingresar</button>
+          <button class="btn btn-quiet small hidden" id="logout-button" type="button">Salir</button>
         </div>
-      </nav>
-      <section class="hero-content">
-        <p class="eyebrow">Dictadura Chemista</p>
-        <h1>Que nunca falte el fútbol en Brown de los domingos.</h1>
-        <p class="lead">Donde se guarda la historia futbolera de cada domingo.</p>
-        <div class="hero-actions">
-          <button class="primary" data-tab-jump="dashboard">Ver inicio</button>
-          <button class="ghost" data-tab-jump="draw">Sortear equipos</button>
-        </div>
-      </section>
-      <img class="hero-logo-watermark" src="assets/logo/movimiento-balon.png" alt="">
-      <div class="hero-divider"></div>
-      <div class="hero-scroll-hint">Explorar</div>
+      </div>
     </header>
 
-    <main class="app-shell">
-      <div class="hero-stats-bar" id="hero-stats-bar">
-        <div class="hero-stat-item">
-          <span class="hero-stat-value" id="hstat-partidos">—</span>
-          <span class="hero-stat-label">Partidos jugados</span>
-        </div>
-        <div class="hero-stat-item">
-          <span class="hero-stat-value" id="hstat-goles">—</span>
-          <span class="hero-stat-label">Goles totales</span>
-        </div>
-        <div class="hero-stat-item">
-          <span class="hero-stat-value" id="hstat-jugadores">—</span>
-          <span class="hero-stat-label">Jugadores activos</span>
-        </div>
-      </div>
-      <div class="tabs-wrapper">
-        <section class="tabs" aria-label="Navegacion principal">
-          <button class="tab active" data-tab="dashboard">Inicio</button>
-          <button class="tab" data-tab="players">Jugadores</button>
-          <button class="tab" data-tab="matches">Partidos</button>
-          <button class="tab" data-tab="calendar">Calendario</button>
-          <button class="tab" data-tab="rankings">Rankings</button>
-          <button class="tab" data-tab="draw">Sorteador</button>
-          <button class="tab" data-tab="pairs">Duplas</button>
-          <button class="tab" data-tab="rivalries">Rivalidades</button>
-          <button class="tab" data-tab="awards">MVP</button>
-          <button class="tab" data-tab="gallery">Galeria</button>
-          <button class="tab" data-tab="tabla">Tabla</button>
-          <button class="tab" data-tab="leyendas">Leyendas</button>
-        </section>
-      </div>
-      <div class="panels-container">
+    <main class="app-shell" id="main">
+      <nav class="subnav" id="subnav" aria-label="Subsecciones" hidden></nav>
 
-      <section id="dashboard" class="panel active">
-        <div class="section-head">
-          <div>
-            <p class="eyebrow">Resumen general</p>
-            <h2>Inicio</h2>
-          </div>
-          <div class="admin-actions" data-admin-only>
-            <button class="secondary" id="export-data" type="button">Exportar datos</button>
-            <button class="ghost dark" id="import-data" type="button">Importar datos</button>
-            <button class="ghost dark" id="cloud-load" type="button">Cargar nube</button>
-            <button class="primary" id="cloud-save" type="button" disabled>Guardar nube</button>
-            <button class="ghost dark" id="restore-roster" type="button">Restaurar plantel base</button>
-            <input class="hidden" id="import-file" type="file" accept="application/json,.json">
-          </div>
-        </div>
-        <div id="season-progress"></div>
-        <div class="stat-grid" id="dashboard-stats"></div>
-        <div class="two-col">
-          <div>
-            <div id="home-scorer"></div>
-          </div>
-          <div>
-            <div id="home-news"></div>
-            <h3>Jugadores destacados</h3>
-            <div id="featured-players" class="list"></div>
-            <div class="home-gallery">
-              <div class="section-head compact">
-                <div>
-                  <p class="eyebrow">Fotos del grupo</p>
-                  <h3>Galeria</h3>
-                </div>
-                <button class="secondary" data-tab-jump="gallery">Ver galeria</button>
-              </div>
-              <div id="home-gallery-carousel" class="gallery-carousel"></div>
+      <!-- ============ INICIO ============ -->
+      <section id="dashboard" class="panel active" data-group="inicio" aria-label="Inicio">
+        <div class="home-hero">
+          <img class="home-hero-photo" src="assets/gallery/opt/gallery-12.webp" alt="" fetchpriority="high">
+          <div class="home-intro">
+            <h1>Que nunca falte el fútbol en Brown de los domingos.</h1>
+            <div class="home-intro-side">
+              <div id="season-progress"></div>
+              <dl class="totals" id="dashboard-stats"></dl>
             </div>
           </div>
         </div>
+
+        <div id="home-last" class="home-last"></div>
+        <div id="home-vote"></div>
+
+        <div class="home-grid">
+          <section class="home-block" aria-labelledby="home-table-title">
+            <div class="block-head">
+              <h2 id="home-table-title">Tabla <span class="block-head-note" id="home-table-year"></span></h2>
+              <button class="link-btn" type="button" data-tab-jump="tabla">Ver completa</button>
+            </div>
+            <div id="home-table"></div>
+          </section>
+
+          <section class="home-block" aria-labelledby="home-scorer-title">
+            <div class="block-head">
+              <h2 id="home-scorer-title">Goleadores <span class="block-head-note" id="home-scorer-year"></span></h2>
+              <button class="link-btn" type="button" data-tab-jump="rankings">Más rankings</button>
+            </div>
+            <div id="home-scorer"></div>
+          </section>
+        </div>
+
+        <div class="home-grid home-grid-b">
+          <section class="home-block" aria-labelledby="home-news-title">
+            <div class="block-head">
+              <h2 id="home-news-title">La figura</h2>
+              <button class="link-btn" type="button" data-tab-jump="awards">Todos los MVP</button>
+            </div>
+            <div id="home-news"></div>
+          </section>
+
+          <section class="home-block" aria-labelledby="featured-title">
+            <div class="block-head">
+              <h2 id="featured-title">Los que más suman <span class="block-head-note" id="featured-year"></span></h2>
+              <button class="link-btn" type="button" data-tab-jump="players">Plantel</button>
+            </div>
+            <div id="featured-players" class="featured-list"></div>
+          </section>
+        </div>
+
+        <section class="home-block home-photos" aria-labelledby="home-photos-title">
+          <div class="block-head">
+            <h2 id="home-photos-title">Fotos del grupo</h2>
+            <button class="link-btn" type="button" data-tab-jump="gallery">Ver todas</button>
+          </div>
+          <div id="home-gallery-carousel" class="photo-strip"></div>
+        </section>
+
+        <div class="admin-panel" data-admin-only>
+          <h2>Datos</h2>
+          <div class="admin-actions">
+            <button class="btn" id="cloud-save" type="button" disabled>Guardar en la nube</button>
+            <button class="btn btn-line" id="cloud-load" type="button">Cargar de la nube</button>
+            <button class="btn btn-line" id="export-data" type="button">Exportar datos</button>
+            <button class="btn btn-line" id="import-data" type="button">Importar datos</button>
+            <button class="btn btn-line" id="restore-roster" type="button">Restaurar plantel base</button>
+            <input class="hidden" id="import-file" type="file" accept="application/json,.json">
+          </div>
+        </div>
       </section>
 
-      <section id="players" class="panel">
+      <!-- ============ PLANTEL ============ -->
+      <section id="players" class="panel" data-group="plantel" aria-labelledby="players-title">
         <div class="section-head">
-          <div>
-            <p class="eyebrow">Plantel</p>
-            <h2>Perfil de jugadores</h2>
-          </div>
-          <button class="primary" id="new-player" data-admin-only>Nuevo jugador</button>
+          <h2 id="players-title">Plantel</h2>
+          <button class="btn" id="new-player" type="button" data-admin-only>Nuevo jugador</button>
         </div>
         <form id="player-form" class="form-grid hidden" data-admin-only>
           <input type="hidden" id="player-id">
           <label>Apodo<input id="nickname" required placeholder="Ej: El 10"></label>
-          <label>Posicion 1
+          <label>Posición 1
             <select id="positionPrimary">
               <option value="goalkeeper">Arquero</option>
               <option value="defense">Defensa</option>
@@ -133,9 +136,9 @@
               <option value="winger">Delantero / extremo</option>
             </select>
           </label>
-          <label>Posicion 2
+          <label>Posición 2
             <select id="positionSecondary">
-              <option value="">Sin segunda posicion</option>
+              <option value="">Sin segunda posición</option>
               <option value="defense">Defensa</option>
               <option value="fullback">Defensa / lateral</option>
               <option value="midfielder">Mediocampista</option>
@@ -143,14 +146,14 @@
               <option value="winger">Delantero / extremo</option>
             </select>
           </label>
-          <label>Pierna habil
+          <label>Pierna hábil
             <select id="foot">
               <option>Derecha</option>
               <option>Izquierda</option>
               <option>Ambas</option>
             </select>
           </label>
-          <label>Foto URL opcional<input id="photo" placeholder="https://..."></label>
+          <label>Foto (URL, opcional)<input id="photo" placeholder="https://..."></label>
           <label>Tipo de carta
             <select id="cardStyle">
               <option value="normal">Normal</option>
@@ -160,62 +163,64 @@
           <label>Media<input id="overall" type="number" min="1" max="99" value="70"></label>
           <div class="wide suggested-rating-box" id="position-rating-box">
             <div>
-              <strong>Medias sugeridas por posicion</strong>
+              <strong>Medias sugeridas por posición</strong>
               <p id="position-rating-summary" class="muted">Elegí posiciones y stats para ver la sugerencia.</p>
             </div>
             <label class="check-inline"><input id="applySuggestedRating" type="checkbox"> Usar media sugerida al guardar</label>
-            <button class="secondary" id="apply-suggested-rating" type="button">Aplicar ahora</button>
+            <button class="btn btn-line" id="apply-suggested-rating" type="button">Aplicar ahora</button>
           </div>
           <label><span id="pace-label">Ritmo</span><input id="pace" type="number" min="1" max="99" value="70"></label>
           <label><span id="shooting-label">Tiro</span><input id="shooting" type="number" min="1" max="99" value="70"></label>
           <label><span id="passing-label">Pase</span><input id="passing" type="number" min="1" max="99" value="70"></label>
           <label><span id="dribbling-label">Regate</span><input id="dribbling" type="number" min="1" max="99" value="70"></label>
           <label><span id="defense-label">Defensa</span><input id="defense" type="number" min="1" max="99" value="70"></label>
-          <label><span id="physical-label">Fisico</span><input id="physical" type="number" min="1" max="99" value="70"></label>
-          <label class="wide">Apodos / variaciones del nombre
+          <label><span id="physical-label">Físico</span><input id="physical" type="number" min="1" max="99" value="70"></label>
+          <label class="wide">Apodos y variaciones del nombre
             <textarea id="playerAliases" rows="2" placeholder="Un apodo por línea. Ej: Chemes&#10;Tomas&#10;El Gordo"></textarea>
           </label>
-          <label class="wide">Galeria personal
-            <textarea id="playerGallery" rows="3" placeholder="Pegá una ruta o URL por línea. Ej: assets/gallery/cardozo-01.jpeg"></textarea>
+          <label class="wide">Galería personal
+            <textarea id="playerGallery" rows="3" placeholder="Una ruta o URL por línea. Ej: assets/gallery/cardozo-01.jpeg"></textarea>
           </label>
           <div class="form-actions">
-            <button class="primary" type="submit">Guardar jugador</button>
-            <button class="ghost dark" type="button" id="cancel-player">Cancelar</button>
+            <button class="btn" type="submit">Guardar jugador</button>
+            <button class="btn btn-line" type="button" id="cancel-player">Cancelar</button>
           </div>
         </form>
         <div id="player-cards" class="cards"></div>
       </section>
 
-      <section id="matches" class="panel">
+      <section id="votacion" class="panel" data-group="plantel" aria-labelledby="votacion-title">
         <div class="section-head">
-          <div>
-            <p class="eyebrow">Historial</p>
-            <h2>Partidos</h2>
-          </div>
-          <button class="primary" id="new-match" data-admin-only>Nuevo partido</button>
+          <h2 id="votacion-title">Votación de medias</h2>
+        </div>
+        <div id="votacion-content"></div>
+      </section>
+
+      <!-- ============ FECHAS ============ -->
+      <section id="matches" class="panel" data-group="fechas" aria-labelledby="matches-title">
+        <div class="section-head">
+          <h2 id="matches-title">Partidos</h2>
+          <button class="btn" id="new-match" type="button" data-admin-only>Nuevo partido</button>
         </div>
         <form id="match-form" class="form-grid hidden" data-admin-only>
           <input type="hidden" id="match-id">
           <label>Fecha<input id="match-date" type="date" required></label>
-          <label>Cancha o sede<input id="venue" placeholder="Ej: La Caldera"></label>
+          <label>Cancha o sede<input id="venue" placeholder="Ej: Brown"></label>
           <select id="team-a" class="hidden" multiple></select>
           <select id="team-b" class="hidden" multiple></select>
           <div class="match-builder wide">
             <div class="builder-head">
-              <div>
-                <p class="eyebrow">Equipos</p>
-                <h3>Seleccioná las cartas</h3>
-              </div>
+              <h3>Equipos</h3>
               <p class="muted">Tocá una vez para Blanco, otra para Negro y otra para quitarlo.</p>
             </div>
             <div class="paste-list-area">
-              <button class="paste-list-toggle ghost dark" type="button" id="paste-list-toggle">Pegar lista de jugadores</button>
-              <div id="paste-list-box" class="hidden">
-                <p class="muted" style="margin:8px 0 6px">Pegá la lista con el formato: "Equipo blanco / Equipo negro" como encabezados, un nombre por línea.</p>
+              <button class="paste-list-toggle btn btn-line small" type="button" id="paste-list-toggle">Pegar lista de jugadores</button>
+              <div id="paste-list-box" class="paste-box hidden">
+                <p class="muted">Pegá la lista con "Equipo blanco" y "Equipo negro" como encabezados y un nombre por línea.</p>
                 <textarea id="paste-list-input" rows="8" placeholder="Equipo blanco&#10;Tomi&#10;Chino&#10;Lolo&#10;&#10;Equipo negro&#10;Javi&#10;Carde&#10;Nacho"></textarea>
-                <div class="form-actions" style="margin-top:8px">
-                  <button class="primary" type="button" id="paste-list-apply">Detectar jugadores</button>
-                  <button class="ghost dark" type="button" id="paste-list-clear">Limpiar selección</button>
+                <div class="form-actions">
+                  <button class="btn" type="button" id="paste-list-apply">Detectar jugadores</button>
+                  <button class="btn btn-line" type="button" id="paste-list-clear">Limpiar selección</button>
                 </div>
               </div>
             </div>
@@ -223,18 +228,15 @@
           </div>
           <label>Resultado
             <select id="match-outcome">
-              <option value="A">Gano Equipo Blanco</option>
-              <option value="B">Gano Equipo Negro</option>
+              <option value="A">Ganó Equipo Blanco</option>
+              <option value="B">Ganó Equipo Negro</option>
               <option value="draw">Empate</option>
             </select>
           </label>
           <textarea id="scorers" class="hidden" rows="4"></textarea>
           <div class="goals-builder wide">
             <div class="builder-head">
-              <div>
-                <p class="eyebrow">Goles</p>
-                <h3>Goleadores</h3>
-              </div>
+              <h3>Goleadores</h3>
               <p class="muted">Tocá un jugador y cargá cuántos hizo.</p>
             </div>
             <div id="goal-player-picker" class="goal-player-picker"></div>
@@ -244,36 +246,52 @@
           <label class="wide">Texto para la noticia<textarea id="newsText" rows="3" placeholder="Ej: Noche perfecta de Perez Lezcano, que dominó el mediocampo de principio a fin..."></textarea></label>
           <label class="wide">Comentario<textarea id="comment" rows="3" placeholder="Partido trabado, figura, jugadas clave..."></textarea></label>
           <div class="form-actions">
-            <button class="primary" type="submit">Guardar partido</button>
-            <button class="ghost dark" type="button" id="cancel-match">Cancelar</button>
+            <button class="btn" type="submit">Guardar partido</button>
+            <button class="btn btn-line" type="button" id="cancel-match">Cancelar</button>
           </div>
         </form>
-        <div id="match-list" class="list"></div>
+        <div id="match-list" class="match-list"></div>
       </section>
 
-      <section id="calendar" class="panel">
+      <section id="calendar" class="panel" data-group="fechas" aria-labelledby="calendar-title">
         <div class="section-head">
-          <div>
-            <p class="eyebrow">Domingos del año</p>
-            <h2>Calendario</h2>
-          </div>
+          <h2 id="calendar-title">Calendario</h2>
           <div class="year-controls">
-            <button class="ghost dark" id="prev-year" type="button">Anterior</button>
+            <button class="icon-btn" id="prev-year" type="button" aria-label="Año anterior"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
             <strong id="calendar-year"></strong>
-            <button class="ghost dark" id="next-year" type="button">Siguiente</button>
+            <button class="icon-btn" id="next-year" type="button" aria-label="Año siguiente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
           </div>
         </div>
-        <p class="hint">Todos los domingos aparecen resaltados. Si hay partido cargado en esa fecha, podes abrir el resumen.</p>
+        <p class="hint">Cada domingo con partido toma el color del equipo que ganó. Rayado es empate. Tocá uno para ver cómo salió.</p>
         <div id="calendar-grid" class="calendar-grid"></div>
         <div id="calendar-detail" class="calendar-detail"></div>
       </section>
 
-      <section id="rankings" class="panel">
+      <section id="awards" class="panel" data-group="fechas" aria-labelledby="awards-title">
         <div class="section-head">
-          <div>
-            <p class="eyebrow">Tablas</p>
-            <h2>Rankings</h2>
-          </div>
+          <h2 id="awards-title">Figura de cada fecha</h2>
+          <label class="year-filter">Temporada
+            <select id="awards-season"></select>
+          </label>
+        </div>
+        <div id="awards-list"></div>
+      </section>
+
+      <!-- ============ NÚMEROS ============ -->
+      <section id="tabla" class="panel" data-group="numeros" aria-labelledby="tabla-title">
+        <div class="section-head">
+          <h2 id="tabla-title">Tabla</h2>
+          <label class="year-filter">Temporada
+            <select id="tabla-year"></select>
+          </label>
+        </div>
+        <p class="hint">3 puntos por victoria y 1 por empate. Forma: últimos cinco partidos, el más reciente a la derecha.</p>
+        <div id="tabla-content" class="table-scroll"></div>
+      </section>
+
+      <section id="rankings" class="panel" data-group="numeros" aria-labelledby="rankings-title">
+        <div class="section-head">
+          <h2 id="rankings-title">Rankings</h2>
           <label class="year-filter">Año
             <select id="ranking-year"></select>
           </label>
@@ -281,54 +299,20 @@
         <div id="ranking-grid" class="ranking-grid"></div>
       </section>
 
-      <section id="draw" class="panel">
+      <section id="pairs" class="panel" data-group="numeros" aria-labelledby="pairs-title">
         <div class="section-head">
-          <div>
-            <p class="eyebrow">Sorteador</p>
-            <h2>Equipos balanceados</h2>
-          </div>
-          <button class="primary" id="generate-teams">Generar equipos</button>
-        </div>
-        <p class="hint">Elegis hasta 14 confirmados. La app prioriza media pareja, reparto por niveles, arqueros repartidos, figuras 88+ separadas y goles por partido similares.</p>
-        <div class="paste-list-area">
-          <button class="paste-list-toggle ghost dark" type="button" id="draw-paste-toggle">Pegar lista de jugadores</button>
-          <div id="draw-paste-box" class="hidden">
-            <p class="muted" style="margin:8px 0 6px">Pegá los nombres, uno por línea. Se van a marcar automáticamente los que se reconozcan.</p>
-            <textarea id="draw-paste-input" rows="6" placeholder="Tomi&#10;Chino&#10;Lolo&#10;Mosqui&#10;Javi&#10;Pola"></textarea>
-            <div class="form-actions" style="margin-top:8px">
-              <button class="primary" type="button" id="draw-paste-apply">Seleccionar jugadores</button>
-              <button class="ghost dark" type="button" id="draw-paste-clear">Limpiar selección</button>
-            </div>
-          </div>
-        </div>
-        <p id="draw-counter" class="draw-counter">0/14 seleccionados</p>
-        <div id="confirmed-list" class="check-grid"></div>
-        <div id="draw-result" class="two-col"></div>
-        <div class="draw-actions hidden" id="draw-actions">
-          <button class="ghost dark" id="reshuffle-draw" data-admin-only>Rehacer equipos</button>
-          <button class="secondary" id="save-draw" data-admin-only>Guardar partido sorteado</button>
-        </div>
-      </section>
-
-      <section id="pairs" class="panel">
-        <div class="section-head">
-          <div>
-            <p class="eyebrow">Quimica</p>
-            <h2>Duplas</h2>
-          </div>
+          <h2 id="pairs-title">Duplas</h2>
           <label class="year-filter">Temporada
             <select id="pairs-season"></select>
           </label>
         </div>
+        <p class="hint">Cómo le va a cada pareja cuando cae en el mismo equipo. Cuentan las que jugaron juntas al menos <span id="pairs-min">3</span> partidos. Tocá una para ver partido por partido.</p>
         <div id="pairs-grid" class="pair-board-grid"></div>
       </section>
 
-      <section id="rivalries" class="panel">
+      <section id="rivalries" class="panel" data-group="numeros" aria-labelledby="rivalries-title">
         <div class="section-head">
-          <div>
-            <p class="eyebrow">Mano a mano</p>
-            <h2>Rivalidades</h2>
-          </div>
+          <h2 id="rivalries-title">Rivalidades</h2>
           <label class="year-filter">Temporada
             <select id="rivalry-season"></select>
           </label>
@@ -336,74 +320,91 @@
         <div id="rivalry-grid" class="ranking-grid"></div>
       </section>
 
-      <section id="awards" class="panel">
+      <section id="leyendas" class="panel" data-group="numeros" aria-labelledby="leyendas-title">
         <div class="section-head">
-          <div>
-            <p class="eyebrow">Figura por fecha</p>
-            <h2>MVP de la fecha</h2>
-          </div>
-          <label class="year-filter">Temporada
-            <select id="awards-season"></select>
-          </label>
-        </div>
-        <div id="awards-list" class="list"></div>
-      </section>
-
-      <section id="gallery" class="panel">
-        <div class="section-head">
-          <div>
-            <p class="eyebrow">Archivo visual</p>
-            <h2>Galeria</h2>
-          </div>
-          <button class="primary" id="gallery-upload-btn" type="button" data-admin-only>Subir fotos</button>
-        </div>
-        <div id="gallery-grid" class="gallery-grid"></div>
-      </section>
-
-      <section id="tabla" class="panel">
-        <div class="section-head">
-          <div>
-            <p class="eyebrow">Posiciones</p>
-            <h2>Tabla de temporada</h2>
-          </div>
-          <div class="year-filter">
-            <label>Temporada
-              <select id="tabla-year"></select>
-            </label>
-          </div>
-        </div>
-        <div id="tabla-content"></div>
-      </section>
-
-      <section id="leyendas" class="panel">
-        <div class="section-head">
-          <div>
-            <p class="eyebrow">Historia</p>
-            <h2>Salón de la fama</h2>
-          </div>
+          <h2 id="leyendas-title">Salón de la fama</h2>
         </div>
         <div id="leyendas-content"></div>
       </section>
 
-      </div><!-- /panels-container -->
+      <!-- ============ SORTEO ============ -->
+      <section id="draw" class="panel" data-group="sorteo" aria-labelledby="draw-title">
+        <div class="section-head">
+          <h2 id="draw-title">Sorteo de equipos</h2>
+        </div>
+        <p class="hint">Marcá hasta 14 confirmados. El sorteo busca medias parejas, arqueros repartidos, las figuras de 88 o más separadas y goles por partido similares.</p>
+        <div class="draw-toolbar">
+          <p id="draw-counter" class="draw-counter">0/14 seleccionados</p>
+          <div class="paste-list-area">
+            <button class="paste-list-toggle btn btn-line small" type="button" id="draw-paste-toggle">Pegar lista</button>
+          </div>
+          <button class="btn" id="generate-teams" type="button">Armar equipos</button>
+        </div>
+        <div id="draw-paste-box" class="paste-box hidden">
+          <p class="muted">Pegá los nombres, uno por línea. Se marcan solos los que se reconozcan.</p>
+          <textarea id="draw-paste-input" rows="6" placeholder="Tomi&#10;Chino&#10;Lolo&#10;Mosqui&#10;Javi&#10;Pola"></textarea>
+          <div class="form-actions">
+            <button class="btn" type="button" id="draw-paste-apply">Marcar jugadores</button>
+            <button class="btn btn-line" type="button" id="draw-paste-clear">Limpiar selección</button>
+          </div>
+        </div>
+        <div id="confirmed-list" class="check-grid"></div>
+        <div id="draw-result" class="draw-result"></div>
+        <div class="draw-actions hidden" id="draw-actions">
+          <button class="btn btn-line" id="reshuffle-draw" type="button" data-admin-only>Rehacer equipos</button>
+          <button class="btn" id="save-draw" type="button" data-admin-only>Guardar como partido</button>
+        </div>
+      </section>
+
+      <!-- ============ FOTOS ============ -->
+      <section id="gallery" class="panel" data-group="fotos" aria-labelledby="gallery-title">
+        <div class="section-head">
+          <h2 id="gallery-title">Fotos</h2>
+          <button class="btn" id="gallery-upload-btn" type="button" data-admin-only>Subir fotos</button>
+        </div>
+        <div id="gallery-grid" class="gallery-grid"></div>
+      </section>
     </main>
+
+    <footer class="site-footer">
+      <div class="site-footer-inner">
+        <img src="assets/logo/movimiento-balon.webp" alt="" width="88" height="88" loading="lazy">
+        <div>
+          <p class="site-footer-name">Movimiento Balón</p>
+          <p>Dictadura Chemista. Brown, todos los domingos.</p>
+        </div>
+      </div>
+    </footer>
+
+    <nav class="tabbar" aria-label="Secciones">
+      <button class="tabbar-item" type="button" data-view="inicio">Inicio</button>
+      <button class="tabbar-item" type="button" data-view="plantel">Plantel</button>
+      <button class="tabbar-item" type="button" data-view="fechas">Fechas</button>
+      <button class="tabbar-item" type="button" data-view="numeros">Números</button>
+      <button class="tabbar-item" type="button" data-view="sorteo">Sorteo</button>
+      <button class="tabbar-item" type="button" data-view="fotos">Fotos</button>
+    </nav>
 
     <div id="match-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
       <div class="modal-card">
-        <button class="modal-close" id="close-match-modal" type="button" aria-label="Cerrar">Cerrar</button>
+        <button class="modal-close" id="close-match-modal" type="button" aria-label="Cerrar">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
         <div id="match-modal-content"></div>
       </div>
     </div>
 
     <div id="login-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="login-title">
       <div class="modal-card login-card">
-        <button class="modal-close" id="login-close" type="button" aria-label="Cerrar">Cerrar</button>
+        <button class="modal-close" id="login-close" type="button" aria-label="Cerrar">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
         <h2 id="login-title">Ingresar como admin</h2>
-        <p class="muted">Usá el email y contraseña que configures en Supabase.</p>
+        <p class="muted">Con el email y la contraseña de Supabase.</p>
         <form id="login-form" class="login-form">
-          <label>Email<input id="login-email" type="email" required></label>
-          <label>Contraseña<input id="login-password" type="password" required></label>
-          <button class="primary" type="submit">Ingresar</button>
+          <label>Email<input id="login-email" type="email" autocomplete="username" required></label>
+          <label>Contraseña<input id="login-password" type="password" autocomplete="current-password" required></label>
+          <button class="btn" type="submit">Ingresar</button>
           <p id="login-message" class="muted"></p>
         </form>
       </div>
@@ -411,40 +412,45 @@
 
     <div id="goal-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="goal-title">
       <div class="modal-card login-card">
-        <button class="modal-close" id="goal-close" type="button" aria-label="Cerrar">Cerrar</button>
+        <button class="modal-close" id="goal-close" type="button" aria-label="Cerrar">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
         <h2 id="goal-title">Cargar goles</h2>
         <p id="goal-player-name" class="muted"></p>
         <input id="goal-player-id" type="hidden">
-        <label>Cantidad de goles</label>
+        <label for="goal-count">Cantidad de goles</label>
         <div class="goal-stepper">
-          <button class="ghost dark" id="goal-minus" type="button" aria-label="Restar gol">-</button>
+          <button class="btn btn-line" id="goal-minus" type="button" aria-label="Restar gol">−</button>
           <input id="goal-count" type="number" min="0" max="30" value="0">
-          <button class="primary" id="goal-plus" type="button" aria-label="Sumar gol">+</button>
+          <button class="btn" id="goal-plus" type="button" aria-label="Sumar gol">+</button>
         </div>
         <div class="form-actions">
-          <button class="primary" id="goal-save" type="button">Guardar goles</button>
-          <button class="ghost dark" id="goal-remove" type="button">Dejar en 0</button>
+          <button class="btn" id="goal-save" type="button">Guardar goles</button>
+          <button class="btn btn-line" id="goal-remove" type="button">Dejar en 0</button>
         </div>
       </div>
     </div>
 
     <div id="paste-resolver-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="paste-resolver-title">
       <div class="modal-card paste-resolver-card">
-        <button class="modal-close" id="paste-resolver-close" type="button" aria-label="Cerrar">Cerrar</button>
-        <p class="eyebrow">Lista pegada</p>
-        <h2 id="paste-resolver-title">Nombres no reconocidos</h2>
-        <p class="muted" style="margin-bottom:18px">Algunos nombres no coinciden exactamente con jugadores del plantel. Asignalos o elegí "Ningún jugador" para ignorarlos.</p>
+        <button class="modal-close" id="paste-resolver-close" type="button" aria-label="Cerrar">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+        <h2 id="paste-resolver-title">Nombres que no reconocí</h2>
+        <p class="muted">Asigná cada uno a un jugador del plantel, o elegí "Ningún jugador" para ignorarlo.</p>
         <div id="paste-resolver-rows"></div>
-        <div class="form-actions" style="margin-top:18px">
-          <button class="primary" id="paste-resolver-apply" type="button">Aplicar selección</button>
-          <button class="ghost dark" id="paste-resolver-skip" type="button">Cancelar</button>
+        <div class="form-actions">
+          <button class="btn" id="paste-resolver-apply" type="button">Aplicar</button>
+          <button class="btn btn-line" id="paste-resolver-skip" type="button">Cancelar</button>
         </div>
       </div>
     </div>
 
-    <div id="image-lightbox" class="image-lightbox hidden" role="dialog" aria-modal="true" aria-label="Imagen ampliada">
-      <button class="image-lightbox-close" id="image-lightbox-close" type="button" aria-label="Cerrar">Cerrar</button>
-      <img id="image-lightbox-img" alt="Imagen ampliada">
+    <div id="image-lightbox" class="image-lightbox hidden" role="dialog" aria-modal="true" aria-label="Foto ampliada">
+      <button class="image-lightbox-close" id="image-lightbox-close" type="button" aria-label="Cerrar">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+      <img id="image-lightbox-img" alt="Foto ampliada">
     </div>
 
     <input class="hidden" id="player-gallery-file" type="file" accept="image/*" multiple>
@@ -452,12 +458,8 @@
     <input class="hidden" id="scorer-photo-file" type="file" accept="image/*">
     <input class="hidden" id="gallery-upload-file" type="file" accept="image/*" multiple>
 
-    <footer class="site-footer">
-      <p><strong>Movimiento Balon</strong> · Dictadura Chemista · Brown, Argentina</p>
-      <p>Cada domingo desde siempre.</p>
-    </footer>
-
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="app.js?v=3"></script>
+    <script src="app.js?v=5"></script>
+    <script src="votacion.js?v=5"></script>
   </body>
 </html>
