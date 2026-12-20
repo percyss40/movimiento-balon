@@ -2988,7 +2988,7 @@ function showPanel(panelId, { updateHash = true, scroll = true } = {}) {
   const group = groupOfPanel(panelId);
   lastPanelInGroup[group] = panelId;
   document.body.dataset.view = group;
-  document.querySelectorAll("[data-view]").forEach((b) => {
+  document.querySelectorAll("button[data-view]").forEach((b) => {
     const active = b.dataset.view === group;
     b.classList.toggle("active", active);
     if (active) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
@@ -3008,7 +3008,7 @@ function showPanel(panelId, { updateHash = true, scroll = true } = {}) {
 }
 
 document.addEventListener("click", (event) => {
-  const viewButton = event.target.closest("[data-view]");
+  const viewButton = event.target.closest("button[data-view]");
   if (viewButton) { showPanel(viewButton.dataset.view); return; }
   const viewLink = event.target.closest("[data-view-link]");
   if (viewLink) { event.preventDefault(); showPanel(viewLink.dataset.viewLink); return; }
