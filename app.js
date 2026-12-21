@@ -1033,7 +1033,6 @@ function renderSeasonStart(el) {
         <div class="pechera pechera-blanca">
           <span class="pechera-name">${currentSeason}</span>
           <p class="pechera-result">Arranca el ${formatDate(firstSundayOf(currentSeason), true)}</p>
-          <p class="pechera-players">Todas las estadísticas vuelven a cero. Lo de años anteriores queda guardado y se ve eligiendo la temporada.</p>
         </div>
         <div class="pechera pechera-negra">
           <span class="pechera-name">Medias</span>
