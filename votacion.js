@@ -206,7 +206,7 @@ function voteBallotView() {
           <div class="ballot-stat-grid" style="grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px">
           ${voteStatKeys.map((key,i) => `<label style="display:grid;gap:4px;font-size:.85rem">${labels[i]}<input type="number" min="40" max="99" step="1" inputmode="numeric" style="width:100%;min-width:0" placeholder="40–99" data-vote-player="${p.id}" data-vote-stat="${key}" value="${values[key] ?? ""}" aria-label="${labels[i]} de ${p.nickname}"></label>`).join("")}
           </div>
-          <details class="ballot-tag-menu"><summary>Etiquetas · <span data-vote-tag-count>${tags.length}/3</span></summary><fieldset class="ballot-tags" aria-label="Etiquetas (hasta 3)">${(voteIsKeeper(p) ? keeperTagOptions : playerTagOptions).map(tag=>`<label><input type="checkbox" data-vote-tag-player="${p.id}" value="${tag}"${tags.includes(tag)?" checked":""}><span>${tag}</span></label>`).join("")}</fieldset></details>
+          <details class="ballot-tag-menu" open><summary>Etiquetas · <span data-vote-tag-count>${tags.length}/3</span></summary><fieldset class="ballot-tags" aria-label="Etiquetas (hasta 3)">${(voteIsKeeper(p) ? keeperTagOptions : playerTagOptions).map(tag=>`<label><input type="checkbox" data-vote-tag-player="${p.id}" value="${tag}"${tags.includes(tag)?" checked":""}><span>${tag}</span></label>`).join("")}</fieldset></details>
         </li>`;
       }).join("")}
     </ol>`).join("")}
