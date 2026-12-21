@@ -439,6 +439,7 @@ async function saveToCloud({ quiet = false } = {}) {
   }
   if (!quiet) alert("Datos guardados en la nube.");
   else updateCloudStatus("Cambios guardados en la nube");
+  return true;
 }
 
 async function loginAdmin(email, password) {
@@ -2714,9 +2715,20 @@ function selectedTeamForPlayer(id) {
   return "";
 }
 
+let matchAssignTeam = "white";
+function setMatchAssignTeam(team) {
+  matchAssignTeam = team;
+  for (const [id, side] of [["assign-white","white"],["assign-black","black"]]) {
+    const b = $(id);
+    b.setAttribute("aria-pressed", String(side === team));
+    b.classList.toggle("btn-line", side !== team);
+  }
+}
 function renderMatchPlayerPicker() {
   if (!$("match-player-picker")) return;
-  $("match-player-picker").innerHTML = state.players.map((p) => {
+  const filter = normalizeForMatch($("match-search").value);
+  $("team-counts").textContent = `Blanco: ${readMulti("team-a").length} · Negro: ${readMulti("team-b").length} · Tocá nuevamente para quitar del equipo elegido.`;
+  $("match-player-picker").innerHTML = [...state.players].sort((a,b)=>a.nickname.localeCompare(b.nickname)).filter(p=>!filter || normalizeForMatch([p.nickname,...(p.aliases || [])].join(" ")).includes(filter)).map((p) => {
     const team = selectedTeamForPlayer(p.id);
     const label = team === "white" ? "Blanco" : team === "black" ? "Negro" : "Libre";
     return `
@@ -2777,12 +2789,18 @@ function renderGoalPlayerPicker() {
   if (!$("goal-player-picker")) return;
   const counts = scorerCountMap();
   const ids = matchPlayerIds();
-  const players = ids.length ? ids.map(byId).filter(Boolean) : state.players;
+  const players = [...new Set([...ids,...Object.keys(counts)])].map(byId).filter(Boolean);
+  const goals = side => readMulti(side).reduce((n,id)=>n+(counts[id]||0),0);
+  $("match-goal-total").textContent = `Goles cargados: Blanco ${goals("team-a")} – ${goals("team-b")} Negro`;
   $("goal-player-picker").innerHTML = players.map((p) => `
-    <button class="goal-pick-card" type="button" data-goal-player="${p.id}">
-      <span>${p.nickname}</span>
-      <strong>${counts[p.id] || 0}</strong>
-    </button>
+    <div class="goal-pick-card" style="flex-wrap:wrap">
+      <button class="link-btn" type="button" data-goal-player="${p.id}">${p.nickname}</button>
+      <div style="display:flex;gap:8px;align-items:center">
+        <button type="button" class="btn btn-line small" data-goal-step="-1" data-goal-id="${p.id}" aria-label="Restar gol a ${p.nickname}" ${counts[p.id]?"":"disabled"}>−</button>
+        <strong>${counts[p.id] || 0}</strong>
+        <button type="button" class="btn btn-line small" data-goal-step="1" data-goal-id="${p.id}" aria-label="Sumar gol a ${p.nickname}">+</button>
+      </div>
+    </div>
   `).join("") || empty("Primero seleccioná jugadores para los equipos.");
 }
 
@@ -2952,7 +2970,7 @@ window.editMatch = (id) => {
   $("scorers").value = namesFromIds(m.scorers);
   renderMatchPlayerPicker();
   renderGoalPlayerPicker();
-  $("match-form").classList.remove("hidden");
+  openMatchEditor("Editar partido");
 };
 
 window.deleteMatch = (id) => {
@@ -3176,23 +3194,44 @@ $("player-form").addEventListener("submit", (event) => {
   saveToCloud({ quiet: true });
 });
 
+function openMatchEditor(title) {
+  $("match-editor-title").textContent = title;
+  $("match-search").value = "";
+  $("match-save-status").textContent = "";
+  $("match-saved-message").textContent = "";
+  setMatchAssignTeam("white");
+  renderMatchPlayerPicker();
+  $("match-form").classList.remove("hidden");
+  $("match-form").scrollIntoView({behavior:"smooth",block:"start"});
+}
+$("assign-white").addEventListener("click",()=>setMatchAssignTeam("white"));
+$("assign-black").addEventListener("click",()=>setMatchAssignTeam("black"));
+$("match-search").addEventListener("input",renderMatchPlayerPicker);
+$("quick-match").addEventListener("click",()=>{ showPanel("matches"); $("new-match").click(); });
 $("new-match").addEventListener("click", () => {
   if (!requireAdmin()) return;
   $("match-form").reset();
   $("match-id").value = "";
   $("match-date").value = today();
+  $("venue").value = "Brown";
   $("goal-of-match").value = "";
   setMulti("team-a", []);
   setMulti("team-b", []);
   $("scorers").value = "";
   renderMatchPlayerPicker();
   renderGoalPlayerPicker();
-  $("match-form").classList.remove("hidden");
+  openMatchEditor("Nuevo partido");
 });
 $("cancel-match").addEventListener("click", () => $("match-form").classList.add("hidden"));
-$("match-form").addEventListener("submit", (event) => {
+$("match-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   if (!requireAdmin()) return;
+  const saveButton = $("save-match");
+  if (saveButton.disabled) return;
+  if (!$("match-id").value && (!readMulti("team-a").length || !readMulti("team-b").length)) {
+    $("match-save-status").textContent = "Seleccioná al menos un jugador de cada equipo.";
+    return;
+  }
   const id = $("match-id").value || uid("match");
   const score = outcomeToScore($("match-outcome").value);
   const match = {
@@ -3204,25 +3243,47 @@ $("match-form").addEventListener("submit", (event) => {
     scoreA: score.scoreA,
     scoreB: score.scoreB,
     scorers: parsePlayerList($("scorers").value),
-    assisters: [],
+    assisters: state.matches.find(m=>m.id===id)?.assisters || [],
     mvp: $("mvp").value,
     goalOfMatch: $("goal-of-match").value,
     newsText: $("newsText").value.trim(),
     comment: $("comment").value.trim()
   };
+  const goals = teamGoals(match);
+  if (match.scorers.length && match.teamA.length && match.teamB.length && !goals.ok && !confirm("Los goles cargados no coinciden con el resultado elegido. ¿Guardar de todos modos?")) return;
+  const previous = state.matches;
   state.matches = state.matches.filter((m) => m.id !== id).concat(match);
+  saveButton.disabled = true;
+  $("match-save-status").textContent = "Guardando en la nube…";
+  let ok = false;
+  try { ok = await saveToCloud({quiet:true}); } catch (e) { console.error(e); }
+  saveButton.disabled = false;
+  if (!ok) {
+    state.matches = previous;
+    $("match-save-status").textContent = "No se pudo guardar. Los datos siguen en el formulario; intentá nuevamente.";
+    return;
+  }
   $("match-form").classList.add("hidden");
   renderAll();
-  saveToCloud({ quiet: true });
+  $("match-saved-message").textContent = "Partido guardado en la nube. Tabla, rankings y calendario actualizados.";
+  $("match-saved-message").scrollIntoView({behavior:"smooth",block:"center"});
 });
 
 $("match-player-picker").addEventListener("click", (event) => {
   const button = event.target.closest("[data-match-player]");
   if (!button) return;
-  setPlayerTeam(button.dataset.matchPlayer, nextPlayerTeam(button.dataset.matchPlayer));
+  setPlayerTeam(button.dataset.matchPlayer, selectedTeamForPlayer(button.dataset.matchPlayer) === matchAssignTeam ? "" : matchAssignTeam);
 });
 
 $("goal-player-picker").addEventListener("click", (event) => {
+  const step = event.target.closest("[data-goal-step]");
+  if (step) {
+    const counts = scorerCountMap(), id = step.dataset.goalId;
+    counts[id] = Math.max(0,(counts[id]||0)+Number(step.dataset.goalStep));
+    writeScorersFromCounts(counts);
+    renderGoalPlayerPicker();
+    return;
+  }
   const button = event.target.closest("[data-goal-player]");
   if (!button) return;
   openGoalModal(button.dataset.goalPlayer);
@@ -3317,12 +3378,12 @@ $("reshuffle-draw").addEventListener("click", () => {
 $("save-draw").addEventListener("click", () => {
   if (!requireAdmin()) return;
   if (!pendingDraw) return;
-  const id = uid("match");
-  state.matches.push({ id, date: today(), venue: "Partido sorteado", teamA: pendingDraw.teamA, teamB: pendingDraw.teamB, scoreA: 0, scoreB: 0, scorers: [], assisters: [], mvp: "", comment: "Partido generado desde el sorteador. Editar resultado al terminar." });
-  pendingDraw = null;
-  $("draw-actions").classList.add("hidden");
-  renderAll();
   showPanel("matches");
+  $("new-match").click();
+  setMulti("team-a", pendingDraw.teamA);
+  setMulti("team-b", pendingDraw.teamB);
+  renderMatchPlayerPicker();
+  renderGoalPlayerPicker();
 });
 
 $("restore-roster").addEventListener("click", () => {

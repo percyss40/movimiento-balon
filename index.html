@@ -105,8 +105,9 @@
         </section>
 
         <div class="admin-panel" data-admin-only>
-          <h2>Datos</h2>
+          <h2>Administración</h2>
           <div class="admin-actions">
+            <button class="btn" type="button" id="quick-match">Cargar partido</button>
             <button class="btn" id="cloud-save" type="button" disabled>Guardar en la nube</button>
             <button class="btn btn-line" id="cloud-load" type="button">Cargar de la nube</button>
             <button class="btn btn-line" id="export-data" type="button">Exportar datos</button>
@@ -187,10 +188,11 @@
       <section id="matches" class="panel" data-group="fechas" aria-labelledby="matches-title">
         <div class="section-head">
           <h2 id="matches-title">Partidos</h2>
-          <button class="btn" id="new-match" type="button" data-admin-only>Nuevo partido</button>
+          <button class="btn" id="new-match" type="button" data-admin-only>Cargar partido</button>
         </div>
         <form id="match-form" class="form-grid hidden" data-admin-only>
           <input type="hidden" id="match-id">
+          <h3 class="wide" id="match-editor-title">Nuevo partido</h3>
           <label>Fecha<input id="match-date" type="date" required></label>
           <label>Cancha o sede<input id="venue" placeholder="Ej: Brown"></label>
           <select id="team-a" class="hidden" multiple></select>
@@ -198,7 +200,7 @@
           <div class="match-builder wide">
             <div class="builder-head">
               <h3>Equipos</h3>
-              <p class="muted">Tocá una vez para Blanco, otra para Negro y otra para quitarlo.</p>
+              <p class="muted">Elegí un equipo y tocá los jugadores que participaron.</p>
             </div>
             <div class="paste-list-area">
               <button class="paste-list-toggle btn btn-line small" type="button" id="paste-list-toggle">Pegar lista de jugadores</button>
@@ -211,10 +213,17 @@
                 </div>
               </div>
             </div>
+            <div class="form-actions" style="margin: 12px 0" role="group" aria-label="Equipo a asignar">
+              <button class="btn small" id="assign-white" type="button" aria-pressed="true">Asignar a Blanco</button>
+              <button class="btn btn-line small" id="assign-black" type="button" aria-pressed="false">Asignar a Negro</button>
+            </div>
+            <label>Buscar jugador<input type="search" id="match-search" placeholder="Nombre o apodo"></label>
+            <p class="hint" id="team-counts" aria-live="polite"></p>
             <div id="match-player-picker" class="match-player-picker"></div>
           </div>
           <label>Resultado
-            <select id="match-outcome">
+            <select id="match-outcome" required>
+              <option value="" disabled selected>Elegí el resultado</option>
               <option value="A">Ganó Equipo Blanco</option>
               <option value="B">Ganó Equipo Negro</option>
               <option value="draw">Empate</option>
@@ -224,8 +233,9 @@
           <div class="goals-builder wide">
             <div class="builder-head">
               <h3>Goleadores</h3>
-              <p class="muted">Tocá un jugador y cargá cuántos hizo.</p>
+              <p class="muted">Sumá o restá goles con los botones. Tocá el nombre para cargar una cantidad.</p>
             </div>
+            <p id="match-goal-total" class="hint" aria-live="polite"></p>
             <div id="goal-player-picker" class="goal-player-picker"></div>
           </div>
           <label>MVP<select id="mvp"></select></label>
@@ -233,10 +243,12 @@
           <label class="wide">Texto para la noticia<textarea id="newsText" rows="3" placeholder="Ej: Noche perfecta de Perez Lezcano, que dominó el mediocampo de principio a fin..."></textarea></label>
           <label class="wide">Comentario<textarea id="comment" rows="3" placeholder="Partido trabado, figura, jugadas clave..."></textarea></label>
           <div class="form-actions">
-            <button class="btn" type="submit">Guardar partido</button>
+            <button class="btn" type="submit" id="save-match">Guardar partido</button>
+            <p class="hint" id="match-save-status" role="status"></p>
             <button class="btn btn-line" type="button" id="cancel-match">Cancelar</button>
           </div>
         </form>
+        <p class="hint" id="match-saved-message" role="status"></p>
         <div id="match-list" class="match-list"></div>
       </section>
 
@@ -339,7 +351,7 @@
         <div id="draw-result" class="draw-result"></div>
         <div class="draw-actions hidden" id="draw-actions">
           <button class="btn btn-line" id="reshuffle-draw" type="button" data-admin-only>Rehacer equipos</button>
-          <button class="btn" id="save-draw" type="button" data-admin-only>Guardar como partido</button>
+          <button class="btn" id="save-draw" type="button" data-admin-only>Cargar resultado</button>
         </div>
       </section>
 
@@ -446,7 +458,7 @@
     <input class="hidden" id="gallery-upload-file" type="file" accept="image/*" multiple>
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="app.js?v=8"></script>
-    <script src="votacion.js?v=9"></script>
+    <script src="app.js?v=9"></script>
+    <script src="votacion.js?v=10"></script>
   </body>
 </html>

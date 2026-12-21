@@ -36,9 +36,20 @@ function voteStatsEqual(a,b) { return voteStatKeys.every(k => a?.[k] === b?.[k])
 function votePendingIds() {
   return [...new Set([...Object.keys(voteDraft), ...Object.keys(voteTagDraft)])].filter(id => voteComplete(voteDraft[id] ?? voteSession.saved[id]));
 }
+function voteDraftCount() {
+  return new Set([...Object.keys(voteDraft), ...Object.keys(voteTagDraft)]).size;
+}
+function voteRowStatus(id) {
+  const dirty = !!voteDraft[id] || !!voteTagDraft[id];
+  if (dirty) return voteComplete(voteDraft[id] ?? voteSession.saved[id]) ? "Listo para guardar" : "Faltan atributos";
+  return voteComplete(voteSession.saved[id]) ? "Guardado" : "Sin votar";
+}
 function voteRefreshSave() {
   const n=votePendingIds().length, save=$("vote-save");
   if (save) { save.disabled = !n || voteBusy; save.textContent = n ? "Guardar "+n+" voto"+(n===1?"":"s") : "Sin votos completos pendientes"; }
+  const hint = $("vote-pending-status");
+  if (hint) hint.textContent = `${n} listos para guardar · ${voteDraftCount()-n} incompletos`;
+  document.querySelectorAll("[data-vote-row-status]").forEach(el=>el.textContent=voteRowStatus(el.dataset.voteRowStatus));
 }
 
 function voteRangeText() {
@@ -184,10 +195,11 @@ function voteBallotView() {
   const pending = votePendingIds().length;
   return `
     <div class="ballot-head">
-      <p>Votás como <strong>${voter?.nickname || "jugador"}</strong>. Guardaste ${done} de ${others.length}.</p>
+      <p>Votás como <strong>${voter?.nickname || "jugador"}</strong>. Guardaste <strong>${done} de ${others.length}</strong>.</p>
       <button class="link-btn" type="button" id="vote-logout">Salir</button>
     </div>
-    <p class="hint">Calificá los seis atributos de cada compañero del 40 al 99. La media se calcula sola. Podés guardar los jugadores completos y seguir después. Las etiquetas son opcionales (hasta tres).</p>
+    <progress style="width:100%;accent-color:#2b6a3c" max="${others.length || 1}" value="${done}" aria-label="Progreso de votos guardados"></progress>
+    <p class="hint">Calificá los seis atributos de cada compañero del 40 al 99. La media se calcula sola. Guardá los votos completos con el botón de abajo. Podés salir y volver con tu código: los votos guardados se conservan. Las etiquetas son opcionales (hasta tres).</p>
     ${Object.keys(voteSession.legacy).length ? '<p class="hint">Tus votos anteriores de media general se conservaron; completá los seis atributos para que cuenten en las nuevas medias.</p>' : ''}
     ${[["Arqueros", keepers], ["Jugadores de campo", field]].filter(([, list]) => list.length).map(([title, list]) => `
     <h3 class="ballot-group">${title}</h3>
@@ -201,7 +213,7 @@ function voteBallotView() {
         return `
         <li class="ballot-row ballot-stat-row ${state_}">
           ${playerAvatar(p, "lg")}
-          <span class="ballot-name">${p.nickname}<small>${voteIsKeeper(p) ? "Arquero" : "Jugador de campo"}</small></span>
+          <span class="ballot-name">${p.nickname}<small>${voteIsKeeper(p) ? "Arquero" : "Jugador de campo"}</small><small data-vote-row-status="${p.id}">${voteRowStatus(p.id)}</small></span>
           <span class="ballot-value" aria-live="polite" data-vote-out="${p.id}">${media ?? "–"}</span>
           <div class="ballot-stat-grid" style="grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px">
           ${voteStatKeys.map((key,i) => `<label style="display:grid;gap:4px;font-size:.85rem">${labels[i]}<input type="number" min="40" max="99" step="1" inputmode="numeric" style="width:100%;min-width:0" placeholder="40–99" data-vote-player="${p.id}" data-vote-stat="${key}" value="${values[key] ?? ""}" aria-label="${labels[i]} de ${p.nickname}"></label>`).join("")}
@@ -212,6 +224,7 @@ function voteBallotView() {
     </ol>`).join("")}
     <div class="ballot-bar">
       ${voteMessageHtml()}
+      <span class="hint" id="vote-pending-status" aria-live="polite">${pending} listos para guardar · ${voteDraftCount()-pending} incompletos</span>
       <button class="btn" type="button" id="vote-save"${pending && !voteBusy ? "" : " disabled"}>${voteBusy ? "Guardando..." : pending ? "Guardar "+pending+" voto"+(pending===1?"":"s") : "Sin votos completos pendientes"}</button>
     </div>`;
 }
@@ -251,7 +264,8 @@ function voteAdminView(phase) {
   const codes = voteAdminCodes;
   return `
     <section class="vote-admin" data-admin-only>
-      <h3>Admin</h3>
+      <h3>Administrar votación</h3>
+      <p class="hint">Los votos se guardan en la nube. Revisá los promedios; las cartas solo se actualizan cuando apliques los resultados al cierre (mínimo 3 votos por jugador).</p>
       <div class="vote-admin-actions">
         <button class="btn btn-line small" type="button" id="vote-gen-codes">${codes ? "Actualizar códigos" : "Ver o generar códigos"}</button>
         ${codes ? `<button class="btn btn-line small" type="button" id="vote-copy-codes">Copiar lista para WhatsApp</button>` : ""}
@@ -314,6 +328,9 @@ async function loadVoteResults() {
 }
 
 // ---------- eventos ----------
+window.addEventListener("beforeunload", event => {
+  if (voteSession && voteDraftCount()) { event.preventDefault(); event.returnValue = ""; }
+});
 document.addEventListener("submit", async (event) => {
   if (event.target.id !== "vote-code-form") return;
   event.preventDefault();
@@ -359,6 +376,7 @@ document.addEventListener("input", (event) => {
 document.addEventListener("click", async (event) => {
   const t = event.target;
   if (t.closest("#vote-logout")) {
+    if (voteBusy || (voteDraftCount() && !confirm("Tenés cambios sin guardar. ¿Salir de todos modos?"))) return;
     voteSession = null; voteDraft = {}; voteTagDraft = {}; setVoteMessage("");
     try { sessionStorage.removeItem("mb-vote-code"); } catch {}
     renderVotacion();
@@ -366,13 +384,14 @@ document.addEventListener("click", async (event) => {
   }
   if (t.closest("#vote-save")) {
     const votes = votePendingIds().map(player_id => ({ player_id, stats: voteDraft[player_id] ?? voteSession.saved[player_id], tags: voteTagDraft[player_id] ?? voteSession.tags[player_id] ?? [] }));
-    if (!votes.length) return;
+    if (!votes.length || voteBusy) return;
     voteBusy = true; renderVotacion();
     try {
       const n = await voteApi.submit(voteSession.code, votes);
       votes.forEach(({player_id, stats, tags}) => { voteSession.saved[player_id] = stats; voteSession.tags[player_id] = tags; delete voteSession.legacy[player_id]; delete voteDraft[player_id]; delete voteTagDraft[player_id]; });
-      setVoteMessage(`Listo, se guardaron ${n} voto${n === 1 ? "" : "s"}. Podés corregirlos hasta que cierre.`, "ok");
+      setVoteMessage(`Guardado en la nube: ${n} voto${n === 1 ? "" : "s"}. Podés volver con tu código y corregir hasta el cierre.`, "ok");
       voteParticipation = null;
+      voteResults = null;
     } catch (e) {
       setVoteMessage(e.message, "error");
     }
@@ -424,9 +443,10 @@ document.addEventListener("click", async (event) => {
     return;
   }
   if (t.closest("#vote-apply")) {
-    if (!requireAdmin()) return;
+    if (!requireAdmin() || votePhase() !== "closed") return;
     const usable = voteResults.filter((r) => r.votes >= voteConfig.minVotesToApply && byId(r.playerId));
     if (!confirm(`Se van a actualizar los atributos, las medias y las etiquetas con al menos 3 selecciones de ${usable.length} jugadores (los que tienen al menos ${voteConfig.minVotesToApply} votos). Después se guarda en la nube. ¿Seguimos?`)) return;
+    const previous = JSON.parse(JSON.stringify(state.players));
     usable.forEach((r) => {
       const p = byId(r.playerId);
       for (const k of voteStatKeys) p[k] = r.stats[k];
@@ -434,8 +454,10 @@ document.addEventListener("click", async (event) => {
       const tags = (r.tags || []).filter(t => t.count >= voteConfig.minVotesToApply).slice(0, 3).map(t => t.label);
       if (tags.length) p.tags = tags;
     });
+    let ok = false;
+    try { ok = await saveToCloud({quiet:true}); } catch (e) { console.error(e); }
+    if (!ok) { state.players = previous; setVoteMessage("No se pudieron guardar las cartas. Intentá nuevamente.", "error", "admin"); renderVotacion(); return; }
     renderAll();
-    await saveToCloud({ quiet: true });
     setVoteMessage(`Listo, se actualizaron ${usable.length} cartas.`, "ok", "admin");
     renderVotacion();
   }
