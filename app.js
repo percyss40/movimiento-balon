@@ -203,8 +203,8 @@ const positionRatings = {
   goalkeeper: {
     label: "Arquero",
     legacy: "Arquero",
-    statLabels: { pace: "Estirada", shooting: "Reflejos", passing: "Saque", dribbling: "Mano", defense: "Posicionamiento", physical: "Achique" },
-    weights: { pace: 0.15, shooting: 0.30, passing: 0.05, dribbling: 0.13, defense: 0.20, physical: 0.18 }
+    statLabels: { pace: "Estirada", shooting: "Reflejos", passing: "Saque", dribbling: "Seguridad de manos", defense: "Posicionamiento", physical: "Achique" },
+    weights: { pace: 0.15, shooting: 0.25, passing: 0.05, dribbling: 0.15, defense: 0.20, physical: 0.20 }
   },
   field: {
     label: "Jugador de campo",
@@ -1037,7 +1037,7 @@ function renderSeasonStart(el) {
         <div class="pechera pechera-negra">
           <span class="pechera-name">Medias</span>
           <p class="pechera-result">Votación abierta hasta el 10 de enero</p>
-          <p class="pechera-players">Cada uno vota con su código personal la media de los demás. Los arqueros se votan aparte.</p>
+          <p class="pechera-players">Cada uno vota con su código personal los seis atributos de los demás. Los arqueros se votan aparte.</p>
           <button class="btn btn-invert small" type="button" data-tab-jump="votacion">Ir a la votación</button>
         </div>
       </div>
@@ -1250,7 +1250,7 @@ function fifaCard(p, { interactive = true } = {}) {
   const pos = positionShort[positions[0]] || "JUG";
   const isKeeper = positions[0] === "goalkeeper" || p.position === "Arquero";
   const stats = isKeeper
-    ? [["EST", p.pace], ["REF", p.shooting], ["SAQ", p.passing], ["MAN", p.dribbling], ["POS", p.defense], ["FIS", p.physical]]
+    ? [["EST", p.pace], ["REF", p.shooting], ["SAQ", p.passing], ["MAN", p.dribbling], ["POS", p.defense], ["ACH", p.physical]]
     : [["RIT", p.pace], ["TIR", p.shooting], ["PAS", p.passing], ["REG", p.dribbling], ["DEF", p.defense], ["FIS", p.physical]];
   const attrs = interactive ? `data-open-player="${p.id}" tabindex="0" role="button" aria-label="${p.nickname}, media ${rating(p)}, ${playerPositionSummary(p)}. Ver ficha"` : "";
   return `
