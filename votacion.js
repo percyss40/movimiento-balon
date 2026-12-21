@@ -32,6 +32,35 @@ function voteOverall(p, stats) {
   const weights = voteIsKeeper(p) ? [15,25,5,15,20,20] : [1,1,1,1,1,1];
   return Math.round(voteStatKeys.reduce((sum,k,i) => sum + stats[k]*weights[i],0)/weights.reduce((a,b)=>a+b,0));
 }
+// La media individual es orientativa; la especialización solo se calcula con los votos agregados.
+const voteRoleRules = {
+  "Creador de juego": [["passing",83],["defense",81]],
+  "Defensor": [["defense",83],["physical",81]],
+  "Goleador": [["shooting",83],["dribbling",83]],
+  "9 de área": [["shooting",83],["physical",81]],
+  "Lateral / extremo": [["pace",83],["passing",81]],
+  "Toda la cancha": [["physical",83],["defense",81]],
+  "Enérgico": [["physical",83],["pace",81]],
+  "Corredor": [["pace",83],["physical",83]],
+  "Posicional": [["defense",83],["passing",81]],
+  "Confiable": [["defense",81],["passing",81]],
+  "Recuperador": [["defense",83],["physical",81]],
+  "Asistidor": [["passing",83],["dribbling",81]],
+  "Regateador": [["dribbling",83],["pace",81]],
+  "Comodín": []
+};
+function voteFinalOverall(p, stats, tags = []) {
+  const base = voteOverall(p, stats);
+  if (base === null || voteIsKeeper(p) || base >= 85) return { base, bonus: 0, avg: base };
+  const role = tags.filter(t => t.count >= voteConfig.minVotesToApply && Object.hasOwn(voteRoleRules,t.label))
+    .sort((a,b) => b.count-a.count || a.label.localeCompare(b.label,"es"))[0];
+  if (!role) return { base, bonus: 0, avg: base };
+  const candidate = role.label === "Comodín"
+    ? (voteStatKeys.every(k => stats[k] >= 78) ? 2 : 0)
+    : voteRoleRules[role.label].reduce((sum,[key,threshold]) => sum + Math.max(0,1+Math.floor((stats[key]-threshold)/3)),0);
+  const bonus = Math.min(5,85-base,candidate);
+  return { base, bonus, avg: base+bonus };
+}
 function voteStatsEqual(a,b) { return voteStatKeys.every(k => a?.[k] === b?.[k]); }
 function votePendingIds() {
   return [...new Set([...Object.keys(voteDraft), ...Object.keys(voteTagDraft)])].filter(id => voteComplete(voteDraft[id] ?? voteSession.saved[id]));
@@ -105,7 +134,14 @@ const voteApi = {
   async results() {
     const rows = await voteRpc("mb_vote_stat_results", { p_season: voteConfig.season });
     const labels = await voteRpc("mb_vote_tag_results", { p_season: voteConfig.season });
-    return (rows || []).map((r) => ({ playerId: r.r_player_id, stats: r.r_stats, avg: voteOverall(byId(r.r_player_id) || { id:r.r_player_id }, r.r_stats), votes: Number(r.r_votos), tags: (labels || []).filter(t => t.r_player_id === r.r_player_id).map(t => ({ label: t.r_tag, count: Number(t.r_count) })).sort((a,b) => b.count-a.count || a.label.localeCompare(b.label)) }));
+    return (rows || []).map(r => {
+      const playerId = r.r_player_id, stats = r.r_stats;
+      const tags = (labels || []).filter(t => t.r_player_id === playerId)
+        .map(t => ({ label: t.r_tag, count: Number(t.r_count) }))
+        .sort((a,b) => b.count-a.count || a.label.localeCompare(b.label,"es"));
+      const calculated = voteFinalOverall(byId(playerId) || { id:playerId }, stats, tags);
+      return { playerId, stats, ...calculated, votes: Number(r.r_votos), tags };
+    });
   },
   participation() {
     return voteRpc("mb_vote_participation", { p_season: voteConfig.season });
@@ -168,7 +204,7 @@ function voteBeforeView() {
         <li>${voteRangeText().replace(/^d/, "D")} entrás acá con tu código y calificás los seis atributos de cada compañero, de ${voteConfig.min} a ${voteConfig.max}. A vos mismo no te votás.</li>
         <li>Elegí hasta tres etiquetas opcionales que describan a cada compañero.</li>
         <li>Podés volver y corregir tus votos hasta que cierre. Cada código cuenta una sola vez por jugador.</li>
-        <li>La media se calcula automáticamente a partir de los atributos. Cuando cierra se publican los promedios. Nadie ve quién votó qué.</li>
+        <li>La media final se calcula automáticamente a partir de los atributos y etiquetas agregadas. Cuando cierra se publican los resultados. Nadie ve quién votó qué.</li>
       </ol>
     </div>`;
 }
@@ -199,7 +235,7 @@ function voteBallotView() {
       <button class="link-btn" type="button" id="vote-logout">Salir</button>
     </div>
     <progress style="width:100%;accent-color:#2b6a3c" max="${others.length || 1}" value="${done}" aria-label="Progreso de votos guardados"></progress>
-    <p class="hint">Calificá los seis atributos de cada compañero del 40 al 99. La media se calcula sola. Guardá los votos completos con el botón de abajo. Podés salir y volver con tu código: los votos guardados se conservan. Las etiquetas son opcionales (hasta tres).</p>
+    <p class="hint">Calificá los seis atributos de cada compañero del 40 al 99. La media individual es orientativa. Guardá los votos completos con el botón de abajo. Podés salir y volver con tu código: los votos guardados se conservan. Las etiquetas son opcionales (hasta tres).</p>
     ${Object.keys(voteSession.legacy).length ? '<p class="hint">Tus votos anteriores de media general se conservaron; completá los seis atributos para que cuenten en las nuevas medias.</p>' : ''}
     ${[["Arqueros", keepers], ["Jugadores de campo", field]].filter(([, list]) => list.length).map(([title, list]) => `
     <h3 class="ballot-group">${title}</h3>
@@ -241,7 +277,7 @@ function voteResultsView(adminPreview) {
       <h3>${adminPreview ? "Resultados parciales (solo los ve el admin)" : "Resultados"}</h3>
       <div class="table-scroll">
         <table class="standings-table vote-table">
-          <thead><tr><th scope="col">#</th><th scope="col" class="standings-name">Jugador</th><th scope="col">Antes</th><th scope="col">Calculada</th><th scope="col">Atributos</th><th scope="col">Cambio</th><th scope="col">Votos</th></tr></thead>
+          <thead><tr><th scope="col">#</th><th scope="col" class="standings-name">Jugador</th><th scope="col">Antes</th><th scope="col">Calculada</th>${adminPreview ? '<th scope="col">Base / ajuste</th>' : ""}<th scope="col">Atributos</th><th scope="col">Cambio</th><th scope="col">Votos</th></tr></thead>
           <tbody>${rows.map((r, i) => {
             const before = rating(r.p);
             const after = Math.round(r.avg);
@@ -250,7 +286,7 @@ function voteResultsView(adminPreview) {
               <td>${i + 1}</td>
               <td class="standings-name"><button class="link-btn with-avatar" type="button" data-open-player="${r.p.id}">${playerAvatar(r.p)}<span>${r.p.nickname}</span></button>${r.tags?.length ? `<div class="player-tags vote-tag-results">${r.tags.map(t => `<span>${t.label} · ${t.count}</span>`).join("")}</div>` : ""}</td>
               <td>${before}</td>
-              <td class="pts">${r.avg}</td><td>${voteStatKeys.map((k,i)=>`<span style="white-space:nowrap">${(voteIsKeeper(r.p)?voteKeeperLabels:voteFieldLabels)[i]} ${r.stats[k]}</span>`).join(" · ")}</td>
+              <td class="pts">${r.avg}</td>${adminPreview ? `<td>${r.base}${r.bonus ? " + "+r.bonus : ""}</td>` : ""}<td>${voteStatKeys.map((k,i)=>`<span style="white-space:nowrap">${(voteIsKeeper(r.p)?voteKeeperLabels:voteFieldLabels)[i]} ${r.stats[k]}</span>`).join(" · ")}</td>
               <td class="vote-diff ${diff > 0 ? "up" : diff < 0 ? "down" : ""}">${diff > 0 ? "+" : ""}${diff || "="}</td>
               <td>${r.votes}</td>
             </tr>`;
@@ -450,7 +486,7 @@ document.addEventListener("click", async (event) => {
     usable.forEach((r) => {
       const p = byId(r.playerId);
       for (const k of voteStatKeys) p[k] = r.stats[k];
-      p.overall = voteOverall(p, r.stats);
+      p.overall = voteFinalOverall(p, r.stats, r.tags).avg;
       const tags = (r.tags || []).filter(t => t.count >= voteConfig.minVotesToApply).slice(0, 3).map(t => t.label);
       if (tags.length) p.tags = tags;
     });
