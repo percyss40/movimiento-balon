@@ -27,9 +27,22 @@ function voteIsKeeper(p) { return voteKeeperIds.includes(p.id); }
 function voteComplete(stats) {
   return !!stats && voteStatKeys.every(k => Number.isInteger(stats[k]) && stats[k] >= 40 && stats[k] <= 99);
 }
-function voteOverall(p, stats) {
+// Perfil del jugador de campo según sus etiquetas:
+// "Goleador" → ofensivo (la defensa no cuenta), "Defensor" → defensivo (el tiro no cuenta),
+// las dos o ninguna → mediocampo (tiro y defensa valen la mitad cada uno).
+// Siempre se divide por 5: ritmo, pase, regate, físico y el quinto lugar según el perfil.
+function voteProfile(tagLabels = []) {
+  const of = tagLabels.includes("Goleador"), de = tagLabels.includes("Defensor");
+  return of && !de ? "ofensivo" : de && !of ? "defensivo" : "mediocampo";
+}
+const voteProfileWeights = {
+  ofensivo:   [1, 1,   1, 1, 0,   1],
+  defensivo:  [1, 0,   1, 1, 1,   1],
+  mediocampo: [1, 0.5, 1, 1, 0.5, 1]
+};
+function voteOverall(p, stats, tagLabels = []) {
   if (!voteComplete(stats)) return null;
-  const weights = voteIsKeeper(p) ? [15,25,5,15,20,20] : [1,1,1,1,1,1];
+  const weights = voteIsKeeper(p) ? [15,25,5,15,20,20] : voteProfileWeights[voteProfile(tagLabels)];
   return Math.round(voteStatKeys.reduce((sum,k,i) => sum + stats[k]*weights[i],0)/weights.reduce((a,b)=>a+b,0));
 }
 // La media individual es orientativa; la especialización solo se calcula con los votos agregados.
@@ -50,16 +63,18 @@ const voteRoleRules = {
   "Comodín": []
 };
 function voteFinalOverall(p, stats, tags = []) {
-  const base = voteOverall(p, stats);
-  if (base === null || voteIsKeeper(p) || base >= 85) return { base, bonus: 0, avg: base };
+  const labels = tags.filter(t => t.count >= voteConfig.minVotesToApply).map(t => t.label);
+  const profile = voteIsKeeper(p) ? "arquero" : voteProfile(labels);
+  const base = voteOverall(p, stats, labels);
+  if (base === null || voteIsKeeper(p) || base >= 85) return { base, bonus: 0, avg: base, profile };
   const role = tags.filter(t => t.count >= voteConfig.minVotesToApply && Object.hasOwn(voteRoleRules,t.label))
     .sort((a,b) => b.count-a.count || a.label.localeCompare(b.label,"es"))[0];
-  if (!role) return { base, bonus: 0, avg: base };
+  if (!role) return { base, bonus: 0, avg: base, profile };
   const candidate = role.label === "Comodín"
     ? (voteStatKeys.every(k => stats[k] >= 78) ? 2 : 0)
     : voteRoleRules[role.label].reduce((sum,[key,threshold]) => sum + Math.max(0,1+Math.floor((stats[key]-threshold)/3)),0);
   const bonus = Math.min(5,85-base,candidate);
-  return { base, bonus, avg: base+bonus };
+  return { base, bonus, avg: base+bonus, profile };
 }
 function voteStatsEqual(a,b) { return voteStatKeys.every(k => a?.[k] === b?.[k]); }
 function votePendingIds() {
@@ -235,7 +250,7 @@ function voteBallotView() {
       <button class="link-btn" type="button" id="vote-logout">Salir</button>
     </div>
     <progress style="width:100%;accent-color:#2b6a3c" max="${others.length || 1}" value="${done}" aria-label="Progreso de votos guardados"></progress>
-    <p class="hint">Calificá los seis atributos de cada compañero del 40 al 99. La media individual es orientativa. Guardá los votos completos con el botón de abajo. Podés salir y volver con tu código: los votos guardados se conservan. Las etiquetas son opcionales (hasta tres).</p>
+    <p class="hint">Calificá los seis atributos de cada compañero del 40 al 99. La media individual es orientativa: se divide por 5 y depende del perfil (si lo marcás "Goleador" no cuenta la defensa, si lo marcás "Defensor" no cuenta el tiro, y si no marcás ninguno de los dos, o los dos, tiro y defensa valen la mitad). Guardá los votos completos con el botón de abajo. Podés salir y volver con tu código: los votos guardados se conservan. Las etiquetas son opcionales (hasta tres).</p>
     ${Object.keys(voteSession.legacy).length ? '<p class="hint">Tus votos anteriores de media general se conservaron; completá los seis atributos para que cuenten en las nuevas medias.</p>' : ''}
     ${[["Arqueros", keepers], ["Jugadores de campo", field]].filter(([, list]) => list.length).map(([title, list]) => `
     <h3 class="ballot-group">${title}</h3>
@@ -243,9 +258,9 @@ function voteBallotView() {
       ${list.map(p => {
         const values = voteDraft[p.id] ?? voteSession.saved[p.id] ?? {};
         const labels = voteIsKeeper(p) ? voteKeeperLabels : voteFieldLabels;
-        const media = voteOverall(p, values);
         const state_ = voteDraft[p.id] || voteTagDraft[p.id] ? "changed" : voteSession.saved[p.id] ? "saved" : "";
         const tags = voteTagDraft[p.id] ?? voteSession.tags[p.id] ?? [];
+        const media = voteOverall(p, values, tags);
         return `
         <li class="ballot-row ballot-stat-row ${state_}">
           ${playerAvatar(p, "lg")}
@@ -286,7 +301,7 @@ function voteResultsView(adminPreview) {
               <td>${i + 1}</td>
               <td class="standings-name"><button class="link-btn with-avatar" type="button" data-open-player="${r.p.id}">${playerAvatar(r.p)}<span>${r.p.nickname}</span></button>${r.tags?.length ? `<div class="player-tags vote-tag-results">${r.tags.map(t => `<span>${t.label} · ${t.count}</span>`).join("")}</div>` : ""}</td>
               <td>${before}</td>
-              <td class="pts">${r.avg}</td>${adminPreview ? `<td>${r.base}${r.bonus ? " + "+r.bonus : ""}</td>` : ""}<td>${voteStatKeys.map((k,i)=>`<span style="white-space:nowrap">${(voteIsKeeper(r.p)?voteKeeperLabels:voteFieldLabels)[i]} ${r.stats[k]}</span>`).join(" · ")}</td>
+              <td class="pts">${r.avg}</td>${adminPreview ? `<td>${r.base}${r.bonus ? " + "+r.bonus : ""}${r.profile && r.profile !== "arquero" ? `<br><small>${r.profile}</small>` : ""}</td>` : ""}<td>${voteStatKeys.map((k,i)=>`<span style="white-space:nowrap">${(voteIsKeeper(r.p)?voteKeeperLabels:voteFieldLabels)[i]} ${r.stats[k]}</span>`).join(" · ")}</td>
               <td class="vote-diff ${diff > 0 ? "up" : diff < 0 ? "down" : ""}">${diff > 0 ? "+" : ""}${diff || "="}</td>
               <td>${r.votes}</td>
             </tr>`;
@@ -394,6 +409,7 @@ document.addEventListener("input", (event) => {
     const tags=selected.map(el=>el.value), saved=voteSession.tags[id]||[];
     if (tags.length===saved.length && tags.every(t=>saved.includes(t))) delete voteTagDraft[id]; else voteTagDraft[id]=tags;
     row.querySelector("[data-vote-tag-count]").textContent=tags.length+"/3";
+    row.querySelector("[data-vote-out]").textContent=voteOverall(byId(id), voteDraft[id] ?? voteSession.saved[id], tags) ?? "–";
     row.classList.toggle("changed", !!voteDraft[id] || !!voteTagDraft[id]);
     voteRefreshSave(); return;
   }
@@ -404,7 +420,7 @@ document.addEventListener("input", (event) => {
   if (input.value==="") delete draft[key]; else draft[key]=Number(input.value);
   if (voteStatsEqual(draft,voteSession.saved[id])) delete voteDraft[id]; else voteDraft[id]=draft;
   const row=input.closest(".ballot-row");
-  row.querySelector("[data-vote-out]").textContent=voteOverall(byId(id),draft) ?? "–";
+  row.querySelector("[data-vote-out]").textContent=voteOverall(byId(id),draft,voteTagDraft[id] ?? voteSession.tags[id] ?? []) ?? "–";
   row.classList.toggle("changed", !!voteDraft[id] || !!voteTagDraft[id]);
   voteRefreshSave();
 });
