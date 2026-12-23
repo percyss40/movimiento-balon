@@ -8,7 +8,7 @@
     <meta name="theme-color" content="#f1f2ee">
     <link rel="icon" href="assets/logo/movimiento-balon.png">
     <link rel="preload" href="fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="styles.css?v=6">
+    <link rel="stylesheet" href="styles.css?v=7">
   </head>
   <body>
     <a class="skip-link" href="#main">Ir al contenido</a>
@@ -252,6 +252,13 @@
         <div id="match-list" class="match-list"></div>
       </section>
 
+      <section id="mvp" class="panel" data-group="fechas" aria-labelledby="mvp-title">
+        <div class="section-head">
+          <h2 id="mvp-title">MVP del partido</h2>
+        </div>
+        <div id="mvp-content"></div>
+      </section>
+
       <section id="calendar" class="panel" data-group="fechas" aria-labelledby="calendar-title">
         <div class="section-head">
           <h2 id="calendar-title">Calendario</h2>
@@ -353,6 +360,14 @@
           <button class="btn btn-line" id="reshuffle-draw" type="button" data-admin-only>Rehacer equipos</button>
           <button class="btn" id="save-draw" type="button" data-admin-only>Cargar resultado</button>
         </div>
+      </section>
+
+      <section id="draft" class="panel" data-group="sorteo" aria-labelledby="draft-title">
+        <div class="section-head">
+          <h2 id="draft-title">Draft de capitanes</h2>
+        </div>
+        <p class="hint">Dos capitanes eligen por turnos: 1, 2, 2, 2, 2, 2, 1. Cada elección se ve al instante.</p>
+        <div id="draft-content"></div>
       </section>
 
       <!-- ============ FOTOS ============ -->
@@ -458,7 +473,9 @@
     <input class="hidden" id="gallery-upload-file" type="file" accept="image/*" multiple>
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="app.js?v=10"></script>
-    <script src="votacion.js?v=11"></script>
+    <script src="app.js?v=11"></script>
+    <script src="votacion.js?v=12"></script>
+    <script src="mvp.js?v=1"></script>
+    <script src="draft.js?v=1"></script>
   </body>
 </html>

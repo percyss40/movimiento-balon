@@ -378,6 +378,7 @@ function updateCloudStatus(message) {
   $("logout-button").classList.toggle("hidden", !currentUser);
   $("cloud-save").disabled = !currentUser;
   updateAdminVisibility();
+  document.dispatchEvent(new Event("mb:auth"));
 }
 
 function isAdmin() {
@@ -956,6 +957,8 @@ function renderAll() {
   renderTabla();
   renderHallOfFame();
   if (typeof renderVotacion === "function") renderVotacion();
+  if (typeof renderMotm === "function") renderMotm();
+  if (typeof renderDraft === "function") renderDraft();
   updateAdminVisibility();
 }
 
@@ -1096,6 +1099,7 @@ function renderHomeLast() {
         ${team("A", "Blanco", last.teamA)}
         ${team("B", "Negro", last.teamB)}
       </div>
+      ${typeof motmHomeCta === "function" ? motmHomeCta(last) : ""}
       ${mvp ? `<p class="last-match-mvp">Figura: <strong>${mvp.nickname}</strong>${last.goalOfMatch && byId(last.goalOfMatch) ? `. Gol de la fecha: <strong>${byId(last.goalOfMatch).nickname}</strong>` : ""}</p>` : ""}
     </article>`;
 }
@@ -2983,14 +2987,14 @@ window.deleteMatch = (id) => {
 const viewGroups = {
   inicio: ["dashboard"],
   plantel: ["players", "votacion"],
-  fechas: ["matches", "calendar", "awards"],
+  fechas: ["matches", "mvp", "calendar", "awards"],
   numeros: ["tabla", "rankings", "pairs", "rivalries", "leyendas"],
-  sorteo: ["draw"],
+  sorteo: ["draw", "draft"],
   fotos: ["gallery"]
 };
 const panelLabels = {
   players: "Cartas", votacion: "Votación de medias",
-  matches: "Partidos", calendar: "Calendario", awards: "Figuras",
+  matches: "Partidos", mvp: "MVP", draw: "Sorteo", draft: "Draft", calendar: "Calendario", awards: "Figuras",
   tabla: "Tabla", rankings: "Rankings", pairs: "Duplas", rivalries: "Rivalidades", leyendas: "Salón de la fama"
 };
 const lastPanelInGroup = {};
@@ -3265,6 +3269,7 @@ $("match-form").addEventListener("submit", async (event) => {
   $("match-form").classList.add("hidden");
   renderAll();
   $("match-saved-message").textContent = "Partido guardado en la nube. Tabla, rankings y calendario actualizados.";
+  if (typeof motmAutoOpen === "function") motmAutoOpen(match);
   $("match-saved-message").scrollIntoView({behavior:"smooth",block:"center"});
 });
 
