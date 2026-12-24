@@ -1,0 +1,131 @@
+// =====================================================================
+// Modo prueba (?prueba en la dirección)
+// Misma página, con draft y MVP de prueba. No escribe datos reales: los
+// guardados quedan solo en la pantalla. Ver supabase-modo-prueba.sql.
+// =====================================================================
+const prueba = { codes: [], busy: false, msg: { text: "", tone: "" } };
+
+function pruebaPlayers(n) {
+  const mix = (l) => l.map((p) => [Math.random(), p]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+  const keepers = state.players.filter(voteIsKeeper);
+  return mix([...keepers, ...mix(state.players.filter((p) => !voteIsKeeper(p))).slice(0, n - keepers.length)]).map((p) => p.id);
+}
+
+function pruebaTokens() {
+  const l = draft.links;
+  return l && draft.row && l.id === draft.row.id ? { A: l.a, B: l.b } : null;
+}
+
+async function pruebaLoadCodes() {
+  prueba.codes = [];
+  if (isAdmin() && motm.win) {
+    try { prueba.codes = (await voteRpc("mb_test_codes", {})).map((r) => ({ id: r.r_player_id, code: r.r_code })); } catch (e) { console.error(e); }
+  }
+}
+
+function renderPrueba() {
+  const el = $("prueba-panel");
+  if (!el || !MB_TEST) return;
+  el.hidden = false;
+  const btn = (act, label, off = false, line = true) => `<button class="btn small${line ? " btn-line" : ""}" type="button" data-prueba="${act}"${off || prueba.busy ? " disabled" : ""}>${label}</button>`;
+  const row = draft.row, picking = row?.status === "picking", open = motmPhase() === "open";
+  const admin = !isAdmin() ? `<p>Para armar pruebas, ingresá como admin.</p>` : `
+    <div class="prueba-steps">
+      <section>
+        <h3>1. Draft</h3>
+        <div class="admin-actions">
+          ${btn("draft", row ? "Crear otro" : "Crear draft de prueba", false, false)}
+          ${picking && pruebaTokens() ? btn("pick", `Que elija ${draftTeamName(draftCurrent(row).team)}`) + btn("fill", "Completar el draft") : ""}
+        </div>
+      </section>
+      <section>
+        <h3>2. MVP</h3>
+        <div class="admin-actions">
+          ${btn("mvp", motm.win ? "Abrir otra votación" : "Abrir votación de prueba", false, false)}
+          ${open ? btn("votes", "Que voten los que faltan") + btn("close", "Cerrar votación ahora") : ""}
+        </div>
+      </section>
+      <section>
+        <h3>3. Terminar</h3>
+        <div class="admin-actions">${btn("clear", "Borrar la prueba")}</div>
+      </section>
+    </div>
+    ${prueba.codes.length ? `<details class="prueba-codes"><summary>Códigos de prueba para votar (${prueba.codes.length})</summary><ul>${prueba.codes.map((c) => `<li><span>${byId(c.id)?.nickname || c.id}</span><code>${c.code}</code>${open ? `<button class="link-btn" type="button" data-prueba-code="${c.code}">Votar como él</button>` : ""}</li>`).join("")}</ul></details>` : ""}`;
+  el.innerHTML = `
+    <div class="prueba-inner">
+      <div class="prueba-top"><p><strong>Modo prueba.</strong> El grupo no ve esto y no cambia ningún dato real.</p><a href="${location.pathname}">Salir del modo prueba</a></div>
+      ${admin}
+      ${prueba.msg.text ? `<p class="vote-msg ${prueba.msg.tone}" role="status">${prueba.msg.text}</p>` : ""}
+    </div>`;
+}
+
+async function pruebaPick() {
+  const row = draft.row, cur = draftCurrent(row);
+  const free = row.pool.filter((id) => !row.picks.includes(id));
+  draftApply(await voteRpc("mb_draft_pick", { p_id: row.id, p_token: pruebaTokens()[cur.team], p_player_id: free[Math.floor(Math.random() * free.length)] }));
+  renderDraft();
+}
+
+const pruebaActions = {
+  async draft() {
+    const [a, b, ...pool] = pruebaPlayers(14);
+    await draftCreate(a, b, pool);
+    showPanel("draft");
+    return "Draft creado. Abrí los links de abajo, o usá los botones para que elijan solos.";
+  },
+  async pick() { await pruebaPick(); return ""; },
+  async fill() {
+    while (draft.row.status === "picking") await pruebaPick();
+    return "Draft completo.";
+  },
+  async mvp() {
+    let teams;
+    if (draft.row?.status === "done") teams = draftTeams(draft.row);
+    else { const ids = pruebaPlayers(14); teams = { A: ids.slice(0, 7), B: ids.slice(7) }; }
+    await motmOpen(null, teams.A, teams.B);
+    showPanel("mvp");
+    return "Votación abierta. Entrá con un código de prueba o hacé que voten todos.";
+  },
+  async votes() {
+    const all = [...motm.win.team_a, ...motm.win.team_b];
+    let n = 0;
+    for (const c of prueba.codes) {
+      const s = await voteRpc("mb_motm_session", { p_code: c.code, p_match_id: motm.win.match_id });
+      if (s.vote) continue;
+      const others = all.filter((id) => id !== c.id);
+      await voteRpc("mb_motm_vote", { p_code: c.code, p_match_id: motm.win.match_id, p_player_id: others[Math.floor(Math.random() * others.length)] });
+      n++;
+    }
+    await motmLoad();
+    return `Votaron ${n}.`;
+  },
+  async close() { await voteRpc("mb_test_motm_close", {}); await motmLoad(); showPanel("mvp"); return "Votación cerrada."; },
+  async clear() {
+    await voteRpc("mb_test_clear", {});
+    draft.row = null; draft.links = null; draft.team = null; draft.token = null; draftRouteId = null; draft.creating = false;
+    motm.session = null; motm.selected = null; motmSetMsg("");
+    await draftLoad(); await motmLoad();
+    return "Prueba borrada.";
+  }
+};
+
+if (MB_TEST) {
+  document.addEventListener("click", async (event) => {
+    const code = event.target.closest("[data-prueba-code]");
+    if (code) {
+      motm.session = null; motm.selected = null;
+      showPanel("mvp"); renderMotm();
+      $("motm-code").value = code.dataset.pruebaCode;
+      $("motm-code-form").requestSubmit();
+      return;
+    }
+    const b = event.target.closest("[data-prueba]");
+    if (!b || prueba.busy || !requireAdmin()) return;
+    prueba.busy = true; prueba.msg = { text: "", tone: "" }; renderPrueba();
+    try { prueba.msg = { text: await pruebaActions[b.dataset.prueba](), tone: "ok" }; }
+    catch (e) { prueba.msg = { text: e.message, tone: "error" }; }
+    prueba.busy = false; renderPrueba();
+  });
+  document.addEventListener("mb:auth", renderPrueba);
+  renderPrueba();
+}

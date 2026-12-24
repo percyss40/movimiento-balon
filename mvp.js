@@ -22,7 +22,12 @@ function motmPhase() {
 }
 
 function motmMatch() {
-  return motm.win ? state.matches.find((m) => m.id === motm.win.match_id) : null;
+  if (!motm.win) return null;
+  if (MB_TEST) {
+    if (motm.testMatch?.id !== motm.win.match_id) motm.testMatch = { id: motm.win.match_id, date: localIsoDate(new Date(motm.win.opens_at)), teamA: motm.win.team_a, teamB: motm.win.team_b, mvp: "" };
+    return motm.testMatch;
+  }
+  return state.matches.find((m) => m.id === motm.win.match_id);
 }
 
 function motmWhen(iso) {
@@ -34,7 +39,7 @@ function motmWhen(iso) {
 
 async function motmLoad() {
   if (!supabaseClient) return;
-  const { data, error } = await supabaseClient.from("mb_motm").select("*").order("opens_at", { ascending: false }).limit(1);
+  const { data, error } = await supabaseClient.from("mb_motm").select("*").eq("is_test", MB_TEST).order("opens_at", { ascending: false }).limit(1);
   if (error) { console.error(error); motm.loaded = true; renderMotm(); return; }
   const win = data?.[0] || null;
   if (motm.win?.match_id !== win?.match_id) { motm.session = null; motm.selected = null; }
@@ -51,8 +56,17 @@ async function motmLoad() {
       } catch {}
     }
   }
+  if (MB_TEST && typeof renderPrueba === "function") { await pruebaLoadCodes(); renderPrueba(); }
   renderMotm();
   renderHomeLast();
+}
+
+const motmCodeKey = MB_TEST ? "mb-test-code" : "mb-vote-code";
+
+async function motmOpen(matchId, teamA, teamB) {
+  if (MB_TEST) await voteRpc("mb_test_motm_open", { p_team_a: teamA, p_team_b: teamB });
+  else await voteRpc("mb_motm_open", { p_match_id: matchId, p_season: voteConfig.season, p_team_a: teamA, p_team_b: teamB, p_hours: 48 });
+  await motmLoad();
 }
 
 // Se llama al guardar un partido: abre la votación si el partido es reciente.
@@ -61,8 +75,7 @@ async function motmAutoOpen(match) {
   const ageDays = (new Date(today()) - new Date(match.date)) / 86400000;
   if (ageDays > 3 || ageDays < -1) return;
   try {
-    await voteRpc("mb_motm_open", { p_match_id: match.id, p_season: voteConfig.season, p_team_a: match.teamA, p_team_b: match.teamB, p_hours: 48 });
-    await motmLoad();
+    await motmOpen(match.id, match.teamA, match.teamB);
   } catch (e) { console.error("No se pudo abrir la votación del MVP", e); }
 }
 
@@ -114,7 +127,7 @@ function renderMotm() {
   const match = motmMatch();
   const msg = motm.msg.text ? `<p class="vote-msg ${motm.msg.tone}" role="status">${motm.msg.text}</p>` : "";
   const last = state.matches.slice().sort((a, b) => b.date.localeCompare(a.date))[0];
-  const adminOpen = isAdmin() && last && last.teamA.length && last.teamB.length && motm.win?.match_id !== last.id
+  const adminOpen = !MB_TEST && isAdmin() && last && last.teamA.length && last.teamB.length && motm.win?.match_id !== last.id
     ? `<div class="admin-panel"><p class="muted">Último partido cargado: ${formatDate(last.date, true)}.</p><button class="btn" type="button" id="motm-open-last">Abrir votación del MVP (48 h)</button></div>`
     : "";
 
@@ -134,7 +147,7 @@ function renderMotm() {
     let body;
     if (!motm.session) {
       let saved = "";
-      try { saved = sessionStorage.getItem("mb-vote-code") || ""; } catch {}
+      try { saved = sessionStorage.getItem(motmCodeKey) || ""; } catch {}
       body = `
         <form class="vote-code" id="motm-code-form">
           <label for="motm-code">Tu código personal</label>
@@ -210,7 +223,7 @@ document.addEventListener("submit", async (event) => {
     const data = await voteRpc("mb_motm_session", { p_code: code, p_match_id: motm.win.match_id });
     motm.session = { code, voterId: data.voter_id, played: data.played, vote: data.vote };
     motm.selected = data.vote || null;
-    try { sessionStorage.setItem("mb-vote-code", code); } catch {}
+    try { sessionStorage.setItem(motmCodeKey, code); } catch {}
   } catch (e) {
     motmSetMsg(/incorrecto/i.test(e.message) ? "Ese código no existe. Revisalo y probá de nuevo." : e.message, "error");
   }
@@ -232,7 +245,7 @@ document.addEventListener("click", async (event) => {
   if (pick) { motmPick(pick.dataset.motmPick); return; }
   if (t.closest("#motm-logout")) {
     motm.session = null; motm.selected = null; motmSetMsg("");
-    try { sessionStorage.removeItem("mb-vote-code"); } catch {}
+    try { sessionStorage.removeItem(motmCodeKey); } catch {}
     renderMotm(); return;
   }
   if (t.closest("#motm-submit")) {
@@ -251,9 +264,9 @@ document.addEventListener("click", async (event) => {
     const last = state.matches.slice().sort((a, b) => b.date.localeCompare(a.date))[0];
     if (!last) return;
     try {
-      await voteRpc("mb_motm_open", { p_match_id: last.id, p_season: voteConfig.season, p_team_a: last.teamA, p_team_b: last.teamB, p_hours: 48 });
+      await motmOpen(last.id, last.teamA, last.teamB);
       motmSetMsg("Votación del MVP abierta por 48 horas.", "ok");
-      await motmLoad();
+      renderMotm();
     } catch (e) { motmSetMsg(e.message, "error"); renderMotm(); }
     return;
   }

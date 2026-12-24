@@ -47,13 +47,13 @@ function draftCurrent(row) {
 function draftSetMsg(text, tone = "") { draft.msg = { text, tone }; }
 
 function draftLinkFor(id, token) {
-  return `${location.origin}${location.pathname}#draft/${id}${token ? `/${token}` : ""}`;
+  return `${location.origin}${location.pathname}${MB_TEST ? "?prueba" : ""}#draft/${id}${token ? `/${token}` : ""}`;
 }
 
 // ---------- datos ----------
 async function draftFetch(id) {
   if (!supabaseClient) return null;
-  let q = supabaseClient.from("mb_drafts").select("*");
+  let q = supabaseClient.from("mb_drafts").select("*").eq("is_test", MB_TEST);
   q = id ? q.eq("id", id) : q.neq("status", "cancelled").order("created_at", { ascending: false }).limit(1);
   const { data, error } = await q;
   if (error) { console.error(error); return undefined; }
@@ -86,13 +86,14 @@ async function draftIdentify() {
   const row = draft.row;
   if (!row || draft.team) return;
   let token = null;
-  try { token = localStorage.getItem(draftTokenKey(row.id)); } catch {}
+  // La pestaña manda: así se pueden abrir los dos capitanes en el mismo navegador.
+  try { token = sessionStorage.getItem(draftTokenKey(row.id)) || (MB_TEST ? null : localStorage.getItem(draftTokenKey(row.id))); } catch {}
   if (!token) return;
   try {
     draft.team = await voteRpc("mb_draft_whoami", { p_id: row.id, p_token: token });
     draft.token = token;
   } catch {
-    try { localStorage.removeItem(draftTokenKey(row.id)); } catch {}
+    try { sessionStorage.removeItem(draftTokenKey(row.id)); localStorage.removeItem(draftTokenKey(row.id)); } catch {}
   }
 }
 
@@ -104,7 +105,7 @@ function draftSubscribe() {
     .channel("mb-drafts")
     .on("postgres_changes", { event: "*", schema: "public", table: "mb_drafts" }, (payload) => {
       const row = payload.new;
-      if (!row?.id) return;
+      if (!row?.id || row.is_test !== MB_TEST) return;
       if (draft.row && row.id === draft.row.id) {
         draftApply(row);
         renderDraft();
@@ -132,7 +133,7 @@ function draftHandleHash() {
   const m = location.hash.match(/^#draft\/([0-9a-f-]{36})(?:\/([0-9a-f]{32}))?$/i);
   if (!m) return false;
   draftRouteId = m[1];
-  if (m[2]) { try { localStorage.setItem(draftTokenKey(m[1]), m[2]); } catch {} }
+  if (m[2]) { try { sessionStorage.setItem(draftTokenKey(m[1]), m[2]); localStorage.setItem(draftTokenKey(m[1]), m[2]); } catch {} }
   history.replaceState(null, "", "#draft");
   showPanel("draft", { updateHash: false });
   draft.team = null;
@@ -200,7 +201,7 @@ function renderDraftLinks() {
   const l = draft.links;
   if (!l || l.id !== draft.row.id) return "";
   const row = draft.row;
-  const item = (label, url) => `<li><span>${label}</span><code>${url}</code><button class="link-btn" type="button" data-draft-copy="${url}">Copiar</button></li>`;
+  const item = (label, url) => `<li><span>${label}</span><code>${url}</code><button class="link-btn" type="button" data-draft-copy="${url}">Copiar</button>${MB_TEST ? `<a class="link-btn" href="${url}" target="_blank" rel="noopener">Abrir</a>` : ""}</li>`;
   return `
     <div class="admin-panel draft-links">
       <p><strong>Links de los capitanes.</strong> Mandá cada uno por privado: con ese link se elige por ese equipo.</p>
@@ -215,6 +216,7 @@ function renderDraftLinks() {
 function renderDraft() {
   const el = $("draft-content");
   if (!el) return;
+  if (MB_TEST && typeof renderPrueba === "function") renderPrueba();
   const row = draft.row;
   const msg = draft.msg.text ? `<p class="vote-msg ${draft.msg.tone}" role="status">${draft.msg.text}</p>` : "";
   if (!draft.loaded) { el.innerHTML = `<p class="muted">Cargando…</p>`; return; }
@@ -306,6 +308,15 @@ function draftUpdateCount() {
 }
 
 // ---------- acciones ----------
+async function draftCreate(capA, capB, pool) {
+  const res = await voteRpc(MB_TEST ? "mb_test_draft_create" : "mb_draft_create", { p_captain_a: capA, p_captain_b: capB, p_pool: pool });
+  draft.links = { id: res.id, a: res.token_a, b: res.token_b };
+  try { localStorage.setItem(`mb-draft-links-${res.id}`, JSON.stringify(draft.links)); } catch {}
+  draft.creating = false;
+  draftRouteId = res.id;
+  await draftLoad(res.id);
+}
+
 function draftPickCard(id) {
   const cur = draftCurrent(draft.row);
   if (!draft.team || !cur || cur.team !== draft.team || draft.busy) return;
@@ -329,12 +340,7 @@ document.addEventListener("submit", async (event) => {
   if (pool.length < 2) { draftSetMsg("Marcá al menos 2 jugadores para elegir.", "error"); renderDraft(); return; }
   draft.busy = true; draftSetMsg(""); renderDraft();
   try {
-    const res = await voteRpc("mb_draft_create", { p_captain_a: capA, p_captain_b: capB, p_pool: pool });
-    draft.links = { id: res.id, a: res.token_a, b: res.token_b };
-    try { localStorage.setItem(`mb-draft-links-${res.id}`, JSON.stringify(draft.links)); } catch {}
-    draft.creating = false;
-    draftRouteId = res.id;
-    await draftLoad(res.id);
+    await draftCreate(capA, capB, pool);
   } catch (e) { draftSetMsg(e.message, "error"); }
   draft.busy = false;
   renderDraft();
