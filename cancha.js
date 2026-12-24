@@ -10,6 +10,7 @@ const cancha = {
   view: (() => { try { return localStorage.getItem("mb-draft-view") === "cancha" ? "cancha" : "lista"; } catch { return "lista"; } })(),
   local: { A: null, B: null },  // cambios todavía no confirmados por el servidor
   sent: { A: 0, B: 0 },
+  wish: null,                   // { t, slot } donde se soltó una carta todavía sin elegir
   held: null,                   // jugador tocado, esperando que se toque un lugar
   drag: null,
   pendingRender: false
@@ -33,8 +34,12 @@ function canchaLineup(t) {
   };
 }
 
+// Draft terminado y falta que los capitanes confirmen: se ve siempre la cancha.
+function canchaArming() { return draft.row?.status === "done" && !draftReady(); }
+function canchaOn() { return cancha.view === "cancha" || canchaArming(); }
+
 function canchaCanEdit(t) {
-  if (!draft.row || draft.row.status === "cancelled") return false;
+  if (!draft.row || draft.row.status === "cancelled" || draft.row.confirmed?.includes(t)) return false;
   return draft.team ? draft.team === t : isAdmin();
 }
 
@@ -50,6 +55,44 @@ async function canchaSave(t, lineup) {
   } catch (e) { draftSetMsg(`No se guardó la posición. ${e.message}`, "error"); }
   if (n === cancha.sent[t]) cancha.local[t] = null;
   renderDraft();
+}
+
+// ---------- confirmar ----------
+function canchaMissing(t) {
+  const ids = draftTeams(draft.row)[t];
+  return Math.min(7, ids.length) - canchaLineup(t).s.filter(Boolean).length;
+}
+
+function canchaMyTeams() {
+  return ["A", "B"].filter((t) => (draft.team ? draft.team === t : isAdmin()));
+}
+
+function canchaDoneStatus() {
+  const ok = (t) => draft.row.confirmed?.includes(t);
+  if (draftReady()) return `<h3 class="draft-status-big">Equipos confirmados</h3>`;
+  const big = draft.team && ok(draft.team) ? "Listo, confirmaste" : draft.team ? "Armá tu equipo" : "A armar los equipos";
+  const wait = ["A", "B"].filter((t) => !ok(t)).map(draftTeamName).join(" y ");
+  return `<h3 class="draft-status-big">${big}</h3><p class="draft-status-sub">${draft.team && !ok(draft.team) ? "Ubicá a tus jugadores en la cancha y confirmá." : `Falta que confirme ${wait}.`} Después salen las imágenes para el grupo.</p>`;
+}
+
+function canchaConfirmBar(msg) {
+  const mine = canchaMyTeams();
+  if (!mine.length) return msg;
+  const buttons = mine.map((t) => {
+    const name = draftTeamName(t), off = draft.busy ? " disabled" : "";
+    if (draft.row.confirmed?.includes(t)) return `<button class="btn btn-line" type="button" data-cancha-confirm="${t}" data-on=""${off}>Cambiar ${name}</button>`;
+    const n = canchaMissing(t);
+    return `<button class="btn" type="button" data-cancha-confirm="${t}" data-on="1"${n > 0 ? " disabled" : off}>${n > 0 ? `${name}: ${n === 1 ? "falta ubicar 1" : `faltan ubicar ${n}`}` : `Confirmar ${name}`}</button>`;
+  }).join("");
+  return `<div class="ballot-bar">${msg}${buttons}</div>`;
+}
+
+async function canchaConfirm(t, on) {
+  if (draft.busy) return;
+  draft.busy = true; draftSetMsg(""); renderDraft();
+  try { draftApply(await draftTimeout(voteRpc("mb_draft_confirm", { p_id: draft.row.id, p_token: draft.token, p_team: t, p_on: on }))); }
+  catch (e) { draftSetMsg(e.message, "error"); }
+  draft.busy = false; renderDraft();
 }
 
 // Pone al jugador en un lugar. Si estaba ocupado, intercambian. slot = null lo saca de la cancha.
@@ -75,11 +118,13 @@ function canchaTarget(id) {
   return cur && !draft.busy && draftActing()?.team === cur.team ? cur.team : null;
 }
 
-async function canchaDrop(id, t, slot) {
+function canchaDrop(id, t, slot) {
   if (canchaTeamOf(id)) { canchaPlace(t, id, slot); return; }
   if (slot === null) return;
-  // Venía de Disponibles: primero se elige, después se ubica.
-  if (await draftDoPick(id)) canchaPlace(t, id, slot);
+  // Venía de Disponibles. Como no se puede deshacer, falta tocar "Elegir a…".
+  draftPickCard(id);
+  cancha.wish = { t, slot };
+  renderDraft();
 }
 
 // ---------- pantalla ----------
@@ -98,9 +143,10 @@ function renderCancha() {
   const row = draft.row, teams = draftTeams(row), cur = draftCurrent(row);
   const side = (t) => {
     const { f, s } = canchaLineup(t), edit = canchaCanEdit(t);
+    const wish = cancha.wish?.t === t && draft.selected ? cancha.wish.slot : -1;
     return canchaSlots(f).map((pos, i) => {
       const d = t === "A" ? pos.d / 2 : 1 - pos.d / 2, l = t === "A" ? pos.l : 1 - pos.l;
-      return `<div class="cancha-slot cancha-${t}" style="--d:${(d * 100).toFixed(2)}%;--l:${(l * 100).toFixed(2)}%" data-cancha-slot="${t}${i}"${edit && !s[i] ? ` tabindex="0" role="button" aria-label="${pos.role} de ${draftTeamName(t)}, lugar libre"` : ""}>${s[i] ? canchaCard(s[i], edit) : `<span class="cancha-empty">${pos.role.slice(0, 3).toUpperCase()}</span>`}</div>`;
+      return `<div class="cancha-slot cancha-${t}" style="--d:${(d * 100).toFixed(2)}%;--l:${(l * 100).toFixed(2)}%" data-cancha-slot="${t}${i}"${edit && !s[i] ? ` tabindex="0" role="button" aria-label="${pos.role} de ${draftTeamName(t)}, lugar libre"` : ""}>${wish === i ? `<div class="cancha-wish">${canchaCard(draft.selected, false)}</div>` : s[i] ? canchaCard(s[i], edit) : `<span class="cancha-empty">${pos.role.slice(0, 3).toUpperCase()}</span>`}</div>`;
     }).join("");
   };
   const head = (t) => {
@@ -128,7 +174,7 @@ function renderCancha() {
         <svg class="cancha-lines port" viewBox="0 0 100 200" preserveAspectRatio="none" aria-hidden="true"><path d="M4 3H96V197H4ZM4 100H96M28 3V27H72V3M28 197V173H72V197"/><ellipse cx="50" cy="100" rx="13" ry="13"/></svg>
         ${side("A")}${side("B")}
       </div>
-      ${canEdit ? `<p class="hint">${cancha.held ? `Tocá el lugar para ${byId(cancha.held)?.nickname}.` : "Arrastrá una carta a su lugar (en el celular, mantenela apretada un instante). También podés tocar la carta y después el lugar."}</p>` : ""}
+      ${canEdit ? `<p class="hint">${cancha.held ? `Tocá el lugar para ${byId(cancha.held)?.nickname}.` : `Arrastrá una carta a su lugar (en el celular, mantenela apretada un instante). También podés tocar la carta y después el lugar.${draft.row.status === "picking" ? " Las elecciones no se pueden deshacer." : ""}`}</p>` : ""}
       <div class="cancha-benches">${bench("A")}${bench("B")}</div>
     </div>`;
 }
@@ -143,6 +189,8 @@ document.addEventListener("click", (event) => {
     renderDraft();
     return;
   }
+  const ok = event.target.closest("[data-cancha-confirm]");
+  if (ok) { canchaConfirm(ok.dataset.canchaConfirm, Boolean(ok.dataset.on)); return; }
   canchaTap(event.target);
 }, true);
 
@@ -223,7 +271,7 @@ function canchaDragEnd(drop) {
 }
 
 document.addEventListener("pointerdown", (event) => {
-  if (cancha.view !== "cancha" || cancha.drag || event.button !== 0 || !event.isPrimary) return;
+  if (!canchaOn() || cancha.drag || event.button !== 0 || !event.isPrimary) return;
   const el = event.target.closest?.("[data-cancha-player], [data-draft-pick]");
   if (!el || !draft.row) return;
   const id = el.dataset.canchaPlayer || el.dataset.draftPick, team = canchaTarget(id);

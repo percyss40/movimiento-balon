@@ -13,13 +13,13 @@ function draftAnnounce(before, after) {
   if (before.status === "cancelled" || before === after) return;
   const n = before.picks.length;
   if (after.status === "cancelled") { avisoPush({ text: "Se canceló el draft" }); return; }
-  if (after.picks.length < n) {
-    const id = before.picks[n - 1], t = draftTurn(before.first_team, n - 1);
-    avisos.queue = avisos.queue.filter((a) => a.id !== id);
-    avisoPush({ team: t, text: `${draftTeamName(t)} deshizo la elección de`, name: byId(id)?.nickname });
+  if (after.picks.length === n) {
+    const now = (after.confirmed || []).filter((t) => !before.confirmed?.includes(t));
+    if (!now.length) return;
+    if (after.confirmed.length === 2) avisoPush({ text: "Equipos confirmados", name: "Ya están las imágenes" });
+    else if (draft.team !== now[0]) avisoPush({ team: now[0], text: "Equipo confirmado", name: draftTeamName(now[0]) });
     return;
   }
-  if (after.picks.length === n) return;
   after.picks.slice(n).forEach((id, i) => {
     const t = draftTurn(after.first_team, n + i), p = byId(id);
     avisos.picked[id] = Date.now();
@@ -27,7 +27,7 @@ function draftAnnounce(before, after) {
     avisoPush({ id, team: t, player: p, text: draft.team === t ? "Elegiste a" : `${draftTeamName(t)} eligió a`, name: p.nickname });
   });
   const cur = draftCurrent(after), prev = draftCurrent(before);
-  if (after.status === "done") avisoPush({ text: "Draft terminado", name: "Ya están los dos equipos" });
+  if (after.status === "done") avisoPush({ text: "Draft terminado", name: draft.team ? "Armá tu formación" : "A armar los equipos" });
   else if (draft.team && cur.team === draft.team && prev?.team !== draft.team) {
     const last = avisos.queue[avisos.queue.length - 1] || avisos.current;
     if (last) last.turn = true;

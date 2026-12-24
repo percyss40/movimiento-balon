@@ -1289,3 +1289,5 @@ body[data-theme="dark"] .form-pill { color: #0d0f0d; }
   .carga-team { padding: 14px 10px; }
   .carga-team li { gap: 6px; }
 }
+
+.cancha-wish { width: 100%; opacity: .75; outline: 4px dashed #ffe28a; outline-offset: 3px; }

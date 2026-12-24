@@ -1,7 +1,6 @@
 // =====================================================================
 // Imagen de cada equipo para mandar al grupo (PNG de 1080 x 1350).
-// Si el equipo está ubicado en la cancha sale con su formación; si no,
-// salen las cartas. Se carga antes que draft.js.
+// Sale con la formación que confirmó cada capitán. Se carga antes que draft.js.
 // =====================================================================
 const equipoImg = { key: "", A: null, B: null, loading: false, error: false, note: "" };
 
@@ -72,10 +71,10 @@ async function equipoDraw(row, t) {
   ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
   ctx.fillStyle = ink; ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
   ctx.font = "900 extra-condensed 190px Archivo"; ctx.fillText(draftTeamName(t), 56, 174);
-  const lineup = canchaLineup(t), placed = players.every((p) => lineup.s.includes(p.id));
+  const lineup = canchaLineup(t), subs = players.filter((p) => !lineup.s.includes(p.id));
   ctx.font = "700 34px Archivo";
   const cap = byId(white ? row.captain_a : row.captain_b);
-  ctx.fillText(`Capitán: ${cap ? cardName(cap) : ""}${placed ? `, ${lineup.f}` : ""}`, 60, 258);
+  ctx.fillText(`Capitán: ${cap ? cardName(cap) : ""}. Formación: ${lineup.f}`, 60, 258);
   ctx.textAlign = "right";
   ctx.font = "900 extra-condensed 150px Archivo"; ctx.fillText(avg(players.map(rating)), W - 200, 174);
   ctx.font = "700 34px Archivo"; ctx.fillText("Media", W - 200, 258);
@@ -87,20 +86,14 @@ async function equipoDraw(row, t) {
   }
 
   const top = 290, h = H - top;
-  if (placed) {
-    equipoPitch(ctx, 0, top, W, h);
-    canchaSlots(lineup.f).forEach((s, i) => {
-      const p = byId(lineup.s[i]);
-      if (p) equipoCard(ctx, p, photo[p.id], s.l * W, top + h - 130 - (s.d - 0.12) * h * 0.96, 184);
-    });
-  } else {
-    ctx.fillStyle = "#2b6a3c"; ctx.fillRect(0, top, W, h);
-    const cols = players.length > 9 ? 4 : 3, rows = Math.ceil(players.length / cols);
-    const cw = Math.min((W - 80) / cols - 30, (h - 40) / rows * 0.8 - 26), rh = cw / 0.8 + 26, y0 = top + (h - rows * rh) / 2 + rh / 2;
-    players.forEach((p, i) => {
-      const r = Math.floor(i / cols), inRow = Math.min(cols, players.length - r * cols), c = i % cols;
-      equipoCard(ctx, p, photo[p.id], W / 2 + (c - (inRow - 1) / 2) * (cw + 30), y0 + r * rh, cw);
-    });
+  equipoPitch(ctx, 0, top, W, h);
+  canchaSlots(lineup.f).forEach((s, i) => {
+    const p = byId(lineup.s[i]);
+    if (p) equipoCard(ctx, p, photo[p.id], s.l * W, top + h - 130 - (s.d - 0.12) * h * 0.96, 184);
+  });
+  if (subs.length) {
+    ctx.fillStyle = "#fff"; ctx.textAlign = "left"; ctx.font = "700 26px Archivo";
+    ctx.fillText(`Suplentes: ${subs.map(cardName).join(", ")}`, 44, H - 44, W * 0.36);
   }
   return new Promise((ok, no) => canvas.toBlob((b) => (b ? ok(b) : no(new Error("sin imagen"))), "image/png"));
 }
@@ -128,9 +121,9 @@ function equipoFile(t) {
 
 function renderDraftImages() {
   const row = draft.row;
-  if (row?.status !== "done") return "";
+  if (!draftReady()) return "";
   const key = JSON.stringify([row.id, row.picks, canchaLineup("A"), canchaLineup("B"), draftTeams(row).A.concat(draftTeams(row).B).map((id) => { const p = byId(id); return p && [rating(p), p.photo, p.nickname]; })]);
-  if (key !== equipoImg.key && !equipoImg.loading) setTimeout(() => { if (!equipoImg.loading && draft.row?.status === "done") equipoBuild(key); }, 0);
+  if (key !== equipoImg.key && !equipoImg.loading) setTimeout(() => { if (!equipoImg.loading && draftReady()) equipoBuild(key); }, 0);
   const ready = equipoImg.A && equipoImg.key.includes(row.id);
   if (!ready) return `<section class="equipo-imgs"><h3 class="draft-subtitle">Imágenes para el grupo</h3><p class="muted">${equipoImg.error ? "No se pudieron armar las imágenes. Recargá la página." : "Armando las imágenes…"}</p></section>`;
   let share = false;
@@ -147,7 +140,7 @@ function renderDraftImages() {
   return `
     <section class="equipo-imgs">
       <h3 class="draft-subtitle">Imágenes para el grupo</h3>
-      <p class="hint">Copiá cada una y pegala en WhatsApp.${share ? " En el celular también podés compartir las dos juntas." : ""} Si ubicás a todos en la cancha, la imagen sale con la formación.</p>
+      <p class="hint">Copiá cada una y pegala en WhatsApp.${share ? " En el celular también podés compartir las dos juntas." : ""}</p>
       ${share ? `<button class="btn" type="button" data-equipo-share="AB">Compartir las dos</button>` : ""}
       ${equipoImg.note ? `<p class="vote-msg" role="status">${equipoImg.note}</p>` : ""}
       <div class="equipo-grid">${one("A")}${one("B")}</div>
