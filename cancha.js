@@ -156,7 +156,7 @@ function renderCancha() {
       <div class="cancha-head cancha-head-${t}${cur?.team === t ? " on-turn" : ""}">
         <span class="cancha-team">${label}</span>
         ${canchaCanEdit(t) ? `<label class="cancha-formation"><span>Formación</span><select data-cancha-formation="${t}">${canchaFormations.map((x) => `<option${x === f ? " selected" : ""}>${x}</option>`).join("")}</select></label>` : `<span class="cancha-fixed">${f}</span>`}
-        <span class="draft-team-media" title="Media del equipo">${avg(ids.map(byId).filter(Boolean).map(rating))}</span>
+        <span class="draft-team-media" title="Media del equipo">${avg(ids.map(byId).filter(Boolean).map(mediaCarta))}</span>
       </div>`;
   };
   const bench = (t) => {

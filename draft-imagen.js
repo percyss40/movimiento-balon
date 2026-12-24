@@ -4,12 +4,57 @@
 // =====================================================================
 const equipoImg = { key: "", A: null, B: null, loading: false, error: false, note: "" };
 
+function equipoLoadImg(src) {
+  return new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src; });
+}
+
 function equipoLoadPhoto(src) {
   const load = (url) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url; });
   return load(optimizedSrc(src)).catch(() => load(src)).catch(() => null);
 }
 
-function equipoCard(ctx, p, photo, x, y, w) {
+// Carta especial: mismo fondo y frente que en la página, recortados a la altura de la imagen.
+function equipoCardEspecial(ctx, p, photo, arte, c, x, y, w) {
+  const h = w / 0.8, full = w / 0.7;
+  ctx.save();
+  ctx.translate(x - w / 2, y - h / 2);
+  ctx.beginPath(); ctx.rect(-w * 0.2, -w * 0.2, w * 1.4, h + w * 0.2); ctx.clip();
+  ctx.shadowColor = "rgba(0,0,0,.4)"; ctx.shadowBlur = w * 0.1; ctx.shadowOffsetY = w * 0.04;
+  if (arte.fondo) ctx.drawImage(arte.fondo, 0, 0, w, full);
+  ctx.shadowColor = "transparent";
+  const f = c.arte.foto || [34, 7, 60, 52];
+  const px = w * f[0] / 100, py = full * f[1] / 100, pw = w * f[2] / 100, ph = full * f[3] / 100;
+  if (photo) {
+    const tmp = document.createElement("canvas"); tmp.width = Math.ceil(pw); tmp.height = Math.ceil(ph);
+    const t = tmp.getContext("2d");
+    const r = Math.max(pw / photo.width, ph / photo.height), sw = pw / r, sh = ph / r;
+    const focus = (p.photoFocus || "center 22%").match(/([\d.]+)%\s*$/), fy = focus ? Number(focus[1]) / 100 : 0.22;
+    t.drawImage(photo, (photo.width - sw) / 2, (photo.height - sh) * fy, sw, sh, 0, 0, pw, ph);
+    t.globalCompositeOperation = "destination-in";
+    const g = t.createLinearGradient(0, ph * 0.72, 0, ph); g.addColorStop(0, "#000"); g.addColorStop(1, "transparent");
+    t.fillStyle = g; t.fillRect(0, 0, pw + 1, ph + 1);
+    ctx.drawImage(tmp, px, py);
+  } else {
+    ctx.fillStyle = c.arte.texto; ctx.textAlign = "center"; ctx.font = `900 extra-condensed ${w * 0.3}px Archivo`;
+    ctx.fillText(initials(p.nickname), px + pw / 2, py + ph * 0.62);
+  }
+  if (arte.frente) ctx.drawImage(arte.frente, 0, 0, w, full);
+  ctx.fillStyle = c.arte.texto; ctx.textAlign = "center";
+  ctx.font = `900 extra-condensed ${w * 0.25}px Archivo`; ctx.fillText(mediaCarta(p), w * 0.19, h * 0.27);
+  ctx.font = `800 ${w * 0.08}px Archivo`; ctx.fillText(voteIsKeeper(p) ? "ARQ" : "JUG", w * 0.19, h * 0.355);
+  ctx.fillRect(w * 0.09, h * 0.39, w * 0.2, h * 0.1);
+  ctx.fillStyle = c.arte.placa; ctx.font = `900 extra-condensed ${w * 0.115}px Archivo`; ctx.fillText(cartaTexto(c.suma), w * 0.19, h * 0.473);
+  ctx.fillStyle = c.arte.texto;
+  const name = cardName(p).toUpperCase();
+  let size = w * 0.17;
+  do { ctx.font = `900 extra-condensed ${size}px Archivo`; size -= 1; } while (ctx.measureText(name).width > w * 0.78 && size > 8);
+  ctx.fillText(name, w / 2, h * 0.885);
+  ctx.restore();
+}
+
+function equipoCard(ctx, p, photo, x, y, w, arte) {
+  const tipo = cartaActiva(p.id)?.tipo;
+  if (tipo && arte?.[tipo]) { equipoCardEspecial(ctx, p, photo, arte[tipo], CARTAS[tipo], x, y, w); return; }
   const h = w / 0.8, tone = cardVisualClass(p);
   const [c1, c2, fg] = { elite: ["#2c2c2c", "#000", "#f0d68a"], guest: ["#e3e4df", "#8b8f88", "#111"], legend: ["#3b8a52", "#123220", "#f6f0d6"], silver: ["#f6f7f3", "#b3b6ae", "#1d1f1b"] }[tone] || ["#f4e6b0", "#c79f48", "#2b2213"];
   ctx.save();
@@ -35,7 +80,7 @@ function equipoCard(ctx, p, photo, x, y, w) {
   }
   ctx.fillStyle = fg; ctx.textAlign = "center";
   ctx.font = `900 extra-condensed ${w * 0.27}px Archivo`;
-  ctx.fillText(rating(p), w * 0.19, h * 0.27);
+  ctx.fillText(mediaCarta(p), w * 0.19, h * 0.27);
   ctx.font = `800 ${w * 0.085}px Archivo`;
   ctx.fillText(p.guest ? "INV" : voteIsKeeper(p) ? "ARQ" : "JUG", w * 0.19, h * 0.36);
   // nombre
@@ -67,6 +112,12 @@ async function equipoDraw(row, t) {
   const players = draftTeams(row)[t].map(byId).filter(Boolean);
   const [logo, ...photos] = await Promise.all([equipoLoadPhoto("assets/logo/movimiento-balon.webp"), ...players.map((p) => (p.photo ? equipoLoadPhoto(p.photo) : null))]);
   const photo = Object.fromEntries(players.map((p, i) => [p.id, photos[i]]));
+  const arte = {};
+  await Promise.all([...new Set(players.map((p) => cartaActiva(p.id)?.tipo).filter(Boolean))].map(async (tipo) => {
+    const a = CARTAS[tipo].arte;
+    const [fondo, frente] = await Promise.all([equipoLoadImg(a.fondo), a.frente ? equipoLoadImg(a.frente) : null]);
+    if (fondo) arte[tipo] = { fondo, frente };
+  }));
 
   ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
   ctx.fillStyle = ink; ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
@@ -76,7 +127,7 @@ async function equipoDraw(row, t) {
   const cap = byId(white ? row.captain_a : row.captain_b);
   ctx.fillText(`Capitán: ${cap ? cardName(cap) : ""}. Formación: ${lineup.f}`, 60, 258);
   ctx.textAlign = "right";
-  ctx.font = "900 extra-condensed 150px Archivo"; ctx.fillText(avg(players.map(rating)), W - 200, 174);
+  ctx.font = "900 extra-condensed 150px Archivo"; ctx.fillText(avg(players.map(mediaCarta)), W - 200, 174);
   ctx.font = "700 34px Archivo"; ctx.fillText("Media", W - 200, 258);
   if (logo) {
     ctx.save();
@@ -89,7 +140,7 @@ async function equipoDraw(row, t) {
   equipoPitch(ctx, 0, top, W, h);
   canchaSlots(lineup.f).forEach((s, i) => {
     const p = byId(lineup.s[i]);
-    if (p) equipoCard(ctx, p, photo[p.id], s.l * W, top + h - 130 - (s.d - 0.12) * h * 0.96, 184);
+    if (p) equipoCard(ctx, p, photo[p.id], s.l * W, top + h - 130 - (s.d - 0.12) * h * 0.96, 184, arte);
   });
   if (subs.length) {
     ctx.fillStyle = "#fff"; ctx.textAlign = "left"; ctx.font = "700 26px Archivo";
@@ -122,7 +173,7 @@ function equipoFile(t) {
 function renderDraftImages() {
   const row = draft.row;
   if (!draftReady()) return "";
-  const key = JSON.stringify([row.id, row.picks, canchaLineup("A"), canchaLineup("B"), draftTeams(row).A.concat(draftTeams(row).B).map((id) => { const p = byId(id); return p && [rating(p), p.photo, p.nickname]; })]);
+  const key = JSON.stringify([row.id, row.picks, canchaLineup("A"), canchaLineup("B"), draftTeams(row).A.concat(draftTeams(row).B).map((id) => { const p = byId(id); return p && [mediaCarta(p), cartaActiva(id)?.tipo, p.photo, p.nickname]; })]);
   if (key !== equipoImg.key && !equipoImg.loading) setTimeout(() => { if (!equipoImg.loading && draftReady()) equipoBuild(key); }, 0);
   const ready = equipoImg.A && equipoImg.key.includes(row.id);
   if (!ready) return `<section class="equipo-imgs"><h3 class="draft-subtitle">Imágenes para el grupo</h3><p class="muted">${equipoImg.error ? "No se pudieron armar las imágenes. Recargá la página." : "Armando las imágenes…"}</p></section>`;

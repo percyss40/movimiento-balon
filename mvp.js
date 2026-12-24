@@ -57,7 +57,7 @@ async function motmLoad() {
     }
   }
   if (MB_TEST && typeof renderPrueba === "function") { await pruebaLoadCodes(); renderPrueba(); }
-  renderMotm();
+  if (typeof cartasRefresh === "function") cartasRefresh(); else renderMotm();
   renderHomeLast();
 }
 
@@ -94,7 +94,7 @@ function motmHomeCta(match) {
 
 function motmOrder(ids) {
   return ids.map(byId).filter(Boolean)
-    .sort((a, b) => (voteIsKeeper(b) - voteIsKeeper(a)) || rating(b) - rating(a));
+    .sort((a, b) => (voteIsKeeper(b) - voteIsKeeper(a)) || mediaCarta(b) - mediaCarta(a));
 }
 
 function motmTeamBlock(label, tone, ids, { pickable, voterId, votes }) {

@@ -8,7 +8,7 @@
     <meta name="theme-color" content="#f1f2ee">
     <link rel="icon" href="assets/logo/movimiento-balon.png">
     <link rel="preload" href="fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="styles.css?v=15">
+    <link rel="stylesheet" href="styles.css?v=16">
   </head>
   <body>
     <a class="skip-link" href="#main">Ir al contenido</a>
@@ -179,6 +179,13 @@
           </div>
         </form>
         <div id="player-cards" class="cards"></div>
+      </section>
+
+      <section id="especiales" class="panel" data-group="plantel" aria-labelledby="especiales-title">
+        <div class="section-head">
+          <h2 id="especiales-title">Cartas especiales</h2>
+        </div>
+        <div id="especiales-content"></div>
       </section>
 
       <section id="votacion" class="panel" data-group="plantel" aria-labelledby="votacion-title">
@@ -459,16 +466,17 @@
     <input class="hidden" id="gallery-upload-file" type="file" accept="image/*" multiple>
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="app.js?v=16"></script>
+    <script src="app.js?v=17"></script>
     <script src="votacion.js?v=13"></script>
-    <script src="mvp.js?v=3"></script>
-    <script src="cancha.js?v=3"></script>
+    <script src="mvp.js?v=4"></script>
+    <script src="cartas.js?v=1"></script>
+    <script src="cancha.js?v=4"></script>
     <script src="draft-avisos.js?v=2"></script>
-    <script src="draft-imagen.js?v=3"></script>
-    <script src="partido.js?v=1"></script>
+    <script src="draft-imagen.js?v=4"></script>
+    <script src="partido.js?v=2"></script>
     <script src="draft-moneda.js?v=1"></script>
     <script src="draft-lista.js?v=2"></script>
-    <script src="draft.js?v=9"></script>
-    <script src="prueba.js?v=4"></script>
+    <script src="draft.js?v=10"></script>
+    <script src="prueba.js?v=5"></script>
   </body>
 </html>

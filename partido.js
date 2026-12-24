@@ -42,7 +42,7 @@ function partidoTeams(row) {
   const teams = draftTeams(row);
   const one = (t) => `
     <section class="pechera pechera-${t === "A" ? "blanca" : "negra"}">
-      <div class="pechera-head"><span class="pechera-name">${draftTeamName(t)}</span><span class="draft-team-media" title="Media del equipo">${avg(teams[t].map(byId).filter(Boolean).map(rating))}</span></div>
+      <div class="pechera-head"><span class="pechera-name">${draftTeamName(t)}</span><span class="draft-team-media" title="Media del equipo">${avg(teams[t].map(byId).filter(Boolean).map(mediaCarta))}</span></div>
       <ol class="draft-picks">${teams[t].map((id, i) => draftMiniRow(id, i === 0)).join("")}</ol>
     </section>`;
   return `<div class="pecheras">${one("A")}${one("B")}</div>`;
@@ -63,6 +63,7 @@ function renderPartido() {
     </section>`).join("");
   // Al admin que entra le aparece la pantalla con lo que falta confirmar.
   if (!isAdmin()) { partidoClose(); return; }
+  if (partido.askId && !partido.rows.some((r) => r.id === partido.askId)) partidoClose();
   if (partido.askId) return;
   const wait = partido.rows.find((r) => partidoWaiting(r) && !partido.later[r.id]);
   if (wait) partidoAsk(wait.id);
