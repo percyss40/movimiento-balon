@@ -58,6 +58,11 @@ function draftTimeout(promise) {
   return Promise.race([promise, new Promise((_, no) => setTimeout(() => no(new Error("La conexión tardó demasiado. Probá de nuevo.")), 8000))]);
 }
 
+// Terminado y confirmado por los dos capitanes.
+function draftReady() {
+  return draft.row?.status === "done" && ["A", "B"].every((t) => draft.row.confirmed?.includes(t));
+}
+
 function draftSetMsg(text, tone = "") { draft.msg = { text, tone }; }
 
 function draftLinkFor(id, token) {
@@ -95,6 +100,7 @@ function draftApply(row) {
   if (row && !changed) draftAnnounce(draft.row, row);
   draft.row = row;
   if (draft.selected && (row?.picks.includes(draft.selected) || row?.status !== "picking")) draft.selected = null;
+  if (!draft.selected) cancha.wish = null;
 }
 
 async function draftIdentify() {
@@ -251,7 +257,7 @@ function renderDraft() {
   const capName = (t) => byId(t === "A" ? row.captain_a : row.captain_b)?.nickname || "";
 
   let status;
-  if (row.status === "done") status = `<h3 class="draft-status-big">Draft terminado</h3>`;
+  if (row.status === "done") status = canchaDoneStatus();
   else if (row.status === "cancelled") status = `<h3 class="draft-status-big">Draft cancelado</h3>`;
   else if (mine) status = `<h3 class="draft-status-big">${acting.both ? `Elegí por ${draftTeamName(cur.team)}` : "Te toca elegir"}</h3><p class="draft-status-sub">${cur.left === 2 ? "Elegí 2 jugadores." : cur.left === 1 && row.picks.length > 0 && draftTurn(row.first_team, row.picks.length - 1) === cur.team ? "Te queda 1." : "Elegí 1 jugador."}</p>`;
   else status = `<h3 class="draft-status-big">Le toca a ${draftTeamName(cur.team)}</h3><p class="draft-status-sub">Elige ${capName(cur.team)}${cur.left === 2 ? ", 2 jugadores" : ""}.</p>`;
@@ -275,28 +281,25 @@ function renderDraft() {
     .sort((a, b) => rating(b) - rating(a) || a.nickname.localeCompare(b.nickname, "es"));
   const pool = row.status === "picking" ? `
     <h3 class="draft-subtitle">Disponibles <span class="muted">(${available.length})</span></h3>
-    <div class="motm-cards draft-pool${cancha.view === "cancha" ? " draggable" : ""}"${mine ? ' role="radiogroup" aria-label="Jugadores disponibles"' : ""}>
+    <div class="motm-cards draft-pool${canchaOn() ? " draggable" : ""}"${mine ? ' role="radiogroup" aria-label="Jugadores disponibles"' : ""}>
       ${available.map((p) => `
         <div class="motm-slot${draft.selected === p.id ? " selected" : ""}${mine ? " pickable" : ""}"${mine ? ` role="radio" tabindex="0" aria-checked="${draft.selected === p.id}" data-draft-pick="${p.id}" aria-label="${p.nickname}, media ${rating(p)}"` : ""}>
           ${fifaCard(p, { interactive: false })}
         </div>`).join("")}
     </div>` : "";
 
-  const lastByMe = draft.team && row.picks.length && row.status === "picking" && draftTurn(row.first_team, row.picks.length - 1) === draft.team;
   const chosen = byId(draft.selected);
   const captainBar = acting && row.status === "picking" ? `
     <div class="ballot-bar">
       ${msg}
       ${mine ? "" : `<p class="draft-wait">Esperá: le toca a ${draftTeamName(cur.team)}.</p>`}
-      ${lastByMe ? `<button class="btn btn-line" type="button" id="draft-undo"${draft.busy ? " disabled" : ""}>Deshacer mi última elección</button>` : ""}
       ${mine ? `<button class="btn" type="button" id="draft-confirm"${chosen && !draft.busy ? "" : " disabled"}>${draft.busy ? "Guardando…" : chosen ? `Elegir a ${chosen.nickname}` : "Tocá una carta"}</button>` : ""}
-    </div>` : msg;
+    </div>` : row.status === "done" ? canchaConfirmBar(msg) : msg;
 
   const admin = isAdmin() ? `
     <div class="admin-panel">
       <div class="admin-actions">
-        ${row.status === "done" ? `<button class="btn btn-line" type="button" id="draft-to-match">Después del partido: cargar el resultado</button>` : ""}
-        ${row.status !== "cancelled" && row.picks.length ? `<button class="btn btn-line" type="button" id="draft-admin-undo">Deshacer la última elección</button>` : ""}
+        ${draftReady() ? `<button class="btn btn-line" type="button" id="draft-to-match">Después del partido: cargar el resultado</button>` : ""}
         ${row.status === "picking" ? `<button class="btn btn-line" type="button" id="draft-cancel">Cancelar draft</button>` : ""}
         <button class="btn btn-line" type="button" id="draft-new">Armar otro draft</button>
       </div>
@@ -308,8 +311,8 @@ function renderDraft() {
       <header class="draft-status">${status}${role}${draftCoin(row)}</header>
       ${draftSequence(row)}
       ${renderDraftImages()}
-      ${canchaToggle()}
-      ${cancha.view === "cancha" ? renderCancha() : `<div class="pecheras draft-teams">${team("A")}${team("B")}</div>`}
+      ${canchaArming() ? "" : canchaToggle()}
+      ${canchaOn() ? renderCancha() : `<div class="pecheras draft-teams">${team("A")}${team("B")}</div>`}
       ${pool}
       ${captainBar}
     </div>
@@ -360,6 +363,7 @@ function draftPickCard(id) {
   if (!cur || draftActing()?.team !== cur.team) return;
   draft.selected = id;
   cancha.held = null;
+  cancha.wish = null;
   draftSetMsg("");
   renderDraft();
   document.querySelector(`[data-draft-pick="${id}"]`)?.focus();
@@ -396,18 +400,10 @@ document.addEventListener("click", async (event) => {
     return;
   }
   if (t.closest("#draft-confirm")) {
-    await draftDoPick(draft.selected);
+    const id = draft.selected, wish = cancha.wish;
+    cancha.wish = null;
+    if (await draftDoPick(id) && wish) canchaPlace(wish.t, id, wish.slot);
     return;
-  }
-  if (t.closest("#draft-undo") || t.closest("#draft-admin-undo")) {
-    if (draft.busy) return;
-    if (t.closest("#draft-admin-undo") && !confirm("¿Deshacer la última elección?")) return;
-    draft.busy = true; renderDraft();
-    try {
-      const row = await voteRpc("mb_draft_undo", { p_id: draft.row.id, p_token: draft.token });
-      draftSetMsg(""); draftApply(row);
-    } catch (e) { draftSetMsg(e.message, "error"); }
-    draft.busy = false; renderDraft(); return;
   }
   if (t.closest("#draft-cancel")) {
     if (!requireAdmin() || !confirm("¿Cancelar este draft?")) return;

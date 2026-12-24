@@ -36,6 +36,7 @@ function renderPrueba() {
         <div class="admin-actions">
           ${btn("draft", row ? "Crear otro" : "Crear draft de prueba", false, false)}
           ${picking && pruebaTokens() ? btn("pick", `Que elija ${draftTeamName(draftCurrent(row).team)}`) + btn("fill", "Completar el draft") : ""}
+          ${row?.status === "done" && !draftReady() ? btn("arm", "Ubicar y confirmar los dos") : ""}
         </div>
       </section>
       <section>
@@ -76,7 +77,19 @@ const pruebaActions = {
   async pick() { await pruebaPick(); return ""; },
   async fill() {
     while (draft.row.status === "picking") await pruebaPick();
-    return "Draft completo.";
+    return "Draft completo. Ahora ubicá a los jugadores y confirmá los dos equipos.";
+  },
+  async arm() {
+    for (const t of ["A", "B"]) {
+      if (draft.row.confirmed?.includes(t)) continue;
+      const { f, s } = canchaLineup(t), left = draftTeams(draft.row)[t].filter((id) => !s.includes(id));
+      const keeper = left.findIndex((id) => voteIsKeeper(byId(id)));
+      if (!s[0] && keeper >= 0) s[0] = left.splice(keeper, 1)[0];
+      s.forEach((x, i) => { if (!x) s[i] = left.shift() || null; });
+      await canchaSave(t, { f, s });
+      await canchaConfirm(t, true);
+    }
+    return "Equipos confirmados. Abajo están las imágenes.";
   },
   async mvp() {
     let teams;
