@@ -64,6 +64,7 @@ async function motmLoad() {
   if (MB_TEST && typeof renderPrueba === "function") { await pruebaLoadCodes(); renderPrueba(); }
   if (typeof cartasRefresh === "function") cartasRefresh(); else renderMotm();
   renderHomeLast();
+  renderCalendar();
 }
 
 const motmCodeKey = MB_TEST ? "mb-test-code" : "mb-vote-code";

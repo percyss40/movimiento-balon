@@ -8,7 +8,7 @@
     <meta name="theme-color" content="#f1f2ee">
     <link rel="icon" href="assets/logo/movimiento-balon.png">
     <link rel="preload" href="fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="styles.css?v=19">
+    <link rel="stylesheet" href="styles.css?v=20">
   </head>
   <body>
     <a class="skip-link" href="#main">Ir al contenido</a>
@@ -196,6 +196,31 @@
       </section>
 
       <!-- ============ FECHAS ============ -->
+      <section id="calendar" class="panel" data-group="fechas" aria-labelledby="calendar-title">
+        <div class="cal-toolbar">
+          <div class="cal-month">
+            <button class="icon-btn" id="cal-prev" type="button" aria-label="Mes anterior"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+            <h2 id="calendar-title" aria-live="polite"></h2>
+            <button class="icon-btn" id="cal-next" type="button" aria-label="Mes siguiente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+          </div>
+          <div class="cal-tools">
+            <button type="button" id="cal-this" class="link-btn">Este mes</button>
+            <button type="button" id="cal-last" class="link-btn">Último partido</button>
+            <select id="cal-year" aria-label="Ir al año"></select>
+          </div>
+        </div>
+        <div class="cal-layout">
+          <div class="cal-sheet">
+            <div class="cal-week" aria-hidden="true">
+              <span>Lun</span><span>Mar</span><span>Mié</span><span>Jue</span><span>Vie</span><span>Sáb</span><span>Dom</span>
+            </div>
+            <div id="calendar-grid" class="calendar-grid" role="group" aria-labelledby="calendar-title"></div>
+            <div class="cal-key" id="cal-key"></div>
+          </div>
+          <div id="calendar-detail" class="calendar-detail" role="region" aria-label="Detalle de la fecha" aria-live="polite"></div>
+        </div>
+      </section>
+
       <section id="matches" class="panel" data-group="fechas" aria-labelledby="matches-title">
         <div class="section-head">
           <h2 id="matches-title">Partidos</h2>
@@ -240,7 +265,7 @@
             <summary>Más datos (opcional)</summary>
             <div class="form-grid">
               <label>Cancha<input id="venue" placeholder="Ej: Brown"></label>
-              <label>Figura (si no la vota el grupo)<select id="mvp"></select></label>
+              <label>Figura (si no la vota el grupo)<select id="match-mvp"></select></label>
               <label>Gol del partido<select id="goal-of-match"></select></label>
               <label class="wide">Comentario<textarea id="comment" rows="2" placeholder="Partido trabado, jugadas clave..."></textarea></label>
               <label class="wide">Texto para la noticia<textarea id="newsText" rows="3"></textarea></label>
@@ -262,20 +287,6 @@
           <h2 id="mvp-title">MVP del partido</h2>
         </div>
         <div id="mvp-content"></div>
-      </section>
-
-      <section id="calendar" class="panel" data-group="fechas" aria-labelledby="calendar-title">
-        <div class="section-head">
-          <h2 id="calendar-title">Calendario</h2>
-          <div class="year-controls">
-            <button class="icon-btn" id="prev-year" type="button" aria-label="Año anterior"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
-            <strong id="calendar-year"></strong>
-            <button class="icon-btn" id="next-year" type="button" aria-label="Año siguiente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
-          </div>
-        </div>
-        <p class="hint">Cada domingo con partido toma el color del equipo que ganó. Rayado es empate. Tocá uno para ver cómo salió.</p>
-        <div id="calendar-grid" class="calendar-grid"></div>
-        <div id="calendar-detail" class="calendar-detail"></div>
       </section>
 
       <section id="awards" class="panel" data-group="fechas" aria-labelledby="awards-title">
@@ -466,14 +477,15 @@
     <input class="hidden" id="gallery-upload-file" type="file" accept="image/*" multiple>
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="app.js?v=19"></script>
+    <script src="calendario.js?v=1"></script>
+    <script src="app.js?v=20"></script>
     <script src="votacion.js?v=13"></script>
-    <script src="mvp.js?v=5"></script>
+    <script src="mvp.js?v=6"></script>
     <script src="cartas.js?v=4"></script>
     <script src="cancha.js?v=4"></script>
     <script src="draft-avisos.js?v=2"></script>
     <script src="draft-imagen.js?v=6"></script>
-    <script src="partido.js?v=2"></script>
+    <script src="partido.js?v=3"></script>
     <script src="draft-moneda.js?v=1"></script>
     <script src="draft-lista.js?v=2"></script>
     <script src="draft.js?v=10"></script>

@@ -257,8 +257,6 @@ const positionRatings = {
 
 let state = loadState();
 let pendingDraw = null;
-let calendarYear = Number(currentSeason);
-let selectedCalendarDate = null;
 let selectedRankingYear = currentSeason;
 let selectedPairsSeason = currentSeason;
 let selectedPlayerPairSeason = currentSeason;
@@ -1350,12 +1348,12 @@ function renderMatches() {
 function matchRow(m) {
   const names = (ids) => ids.map((id) => byId(id)?.nickname || "Jugador eliminado").join(", ");
   const side = winnerSide(m);
-  const goals = teamGoals(m);
+  const goals = calendarScore(m);
   const mvp = byId(m.mvp)?.nickname;
   const gdp = m.goalOfMatch ? byId(m.goalOfMatch)?.nickname : "";
   const team = (key, label, ids) => `
     <div class="sheet-team ${key === "A" ? "blanca" : "negra"}${side === key ? " won" : ""}">
-      <p class="sheet-team-name">${label}${goals.ok ? ` <span class="sheet-score">${key === "A" ? goals.a : goals.b}</span>` : ""}${side === key ? ` <span class="sheet-win">ganó</span>` : ""}</p>
+      <p class="sheet-team-name">${label}${goals ? ` <span class="sheet-score">${key === "A" ? goals.a : goals.b}</span>` : ""}${side === key ? ` <span class="sheet-win">ganó</span>` : ""}</p>
       <p class="sheet-players">${names(ids) || "Sin lista cargada"}</p>
     </div>`;
   return `
@@ -1489,29 +1487,6 @@ function rankingMatches() {
   return state.matches.filter((match) => match.date.startsWith(`${selectedRankingYear}-`));
 }
 
-function renderCalendar() {
-  $("calendar-year").textContent = calendarYear;
-  const sundays = sundaysOfYear(calendarYear);
-  const matchesByDate = state.matches.reduce((map, match) => {
-    map[match.date] = map[match.date] || [];
-    map[match.date].push(match);
-    return map;
-  }, {});
-  if (!selectedCalendarDate && sundays.length) {
-    selectedCalendarDate = nextSundayWithMatch(matchesByDate) || sundays[0].iso;
-  }
-  $("calendar-grid").innerHTML = sundays.map((day) => {
-    const matches = matchesByDate[day.iso] || [];
-    return `
-      <button class="sunday-card ${matches.length ? `has-match win-${winnerSide(matches[0])}` : ""} ${selectedCalendarDate === day.iso ? "active" : ""}" type="button" data-calendar-date="${day.iso}" aria-label="${day.day} ${day.month}${matches.length ? `, ${matchOutcome(matches[0])}` : ", sin partido"}">
-        <span>${day.month}</span>
-        <strong>${day.day}</strong>
-      </button>
-    `;
-  }).join("");
-  renderCalendarDetail(matchesByDate[selectedCalendarDate] || [], selectedCalendarDate);
-}
-
 function sundaysOfYear(year) {
   const date = new Date(year, 0, 1);
   const monthNames = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
@@ -1535,23 +1510,6 @@ function localIsoDate(date) {
   return `${y}-${m}-${d}`;
 }
 
-function nextSundayWithMatch(matchesByDate) {
-  const dates = Object.keys(matchesByDate).filter((date) => date.startsWith(String(calendarYear))).sort();
-  return dates[0] || null;
-}
-
-function renderCalendarDetail(matches, date) {
-  if (!date) {
-    $("calendar-detail").innerHTML = empty("Selecciona un domingo.");
-    return;
-  }
-  if (!matches.length) {
-    $("calendar-detail").innerHTML = `<p><strong>${formatDate(date, true)}</strong>. No hay partido cargado.</p>`;
-    return;
-  }
-  $("calendar-detail").innerHTML = `<p><strong>${formatDate(date, true)}</strong>. ${matchOutcome(matches[0])}. <button class="link-btn" type="button" data-open-match="${matches[0].id}">Ver partido</button></p>`;
-}
-
 function openMatchModal(match) {
   $("match-modal-content").innerHTML = calendarMatchDetail(match);
   $("match-modal").classList.remove("hidden");
@@ -1568,7 +1526,7 @@ function playerNamesList(ids) {
 
 function calendarMatchDetail(match) {
   const side = winnerSide(match);
-  const goals = teamGoals(match);
+  const goals = calendarScore(match);
   const team = (key, label, ids) => {
     const list = playerNamesList(ids).map((name) => `<li>${name}</li>`).join("") || "<li>Sin jugadores cargados</li>";
     const scorers = match.scorers.filter((id) => ids.includes(id));
@@ -1576,7 +1534,7 @@ function calendarMatchDetail(match) {
       <div class="pechera pechera-${key === "A" ? "blanca" : "negra"}${side === key ? " won" : ""}">
         <div class="pechera-head">
           <span class="pechera-name">${label}</span>
-          ${goals.ok ? `<span class="pechera-score">${key === "A" ? goals.a : goals.b}</span>` : ""}
+          ${goals ? `<span class="pechera-score">${key === "A" ? goals.a : goals.b}</span>` : ""}
         </div>
         <p class="pechera-result">${side === key ? "Ganó" : side === "draw" ? "Empató" : "Perdió"}</p>
         <ul class="pechera-list">${list}</ul>
@@ -1592,9 +1550,9 @@ function calendarMatchDetail(match) {
         ${team("B", "Negro", match.teamB)}
       </div>
       <dl class="match-facts">
-        <div><dt>Figura</dt><dd>${byId(match.mvp)?.nickname || "Sin cargar"}</dd></div>
+        <div><dt>MVP</dt><dd>${calendarMvp(match).map(p => p.nickname).join(" y ") || "Sin cargar"}</dd></div>
         ${match.goalOfMatch ? `<div><dt>Gol de la fecha</dt><dd>${byId(match.goalOfMatch)?.nickname || "—"}</dd></div>` : ""}
-        ${match.scorers.length ? "" : `<div><dt>Goles</dt><dd>Sin cargar</dd></div>`}
+        ${!match.scorers.length || match.scorers.some(id => !match.teamA.includes(id) && !match.teamB.includes(id)) ? `<div><dt>Goles</dt><dd>${scorerSummaryText(match.scorers)}</dd></div>` : ""}
       </dl>
       ${match.comment ? `<p class="match-comment">${match.comment}</p>` : ""}
     </section>
@@ -2736,10 +2694,10 @@ function renderSelects() {
     + guestPlayers.map((p) => `<option value="${p.id}">${p.nickname}</option>`).join("");
   // Conserva lo elegido, por si se redibuja con el formulario abierto.
   ["team-a", "team-b"].forEach((id) => { const chosen = readMulti(id); $(id).innerHTML = options; setMulti(id, chosen); });
-  const keep = [$("mvp").value, $("goal-of-match").value];
-  $("mvp").innerHTML = `<option value="">Sin MVP</option>${options}`;
+  const keep = [$("match-mvp").value, $("goal-of-match").value];
+  $("match-mvp").innerHTML = `<option value="">Sin MVP</option>${options}`;
   $("goal-of-match").innerHTML = `<option value="">Sin gol del partido</option>${options}`;
-  $("mvp").value = keep[0];
+  $("match-mvp").value = keep[0];
   $("goal-of-match").value = keep[1];
   renderMatchForm();
 }
@@ -3016,7 +2974,7 @@ window.editMatch = (id) => {
   $("match-date").value = m.date;
   $("venue").value = m.venue;
   $("match-outcome").value = m.scoreA > m.scoreB ? "A" : m.scoreB > m.scoreA ? "B" : "draw";
-  $("mvp").value = m.mvp;
+  $("match-mvp").value = m.mvp;
   $("goal-of-match").value = m.goalOfMatch || "";
   $("newsText").value = m.newsText || "";
   $("comment").value = m.comment;
@@ -3039,7 +2997,7 @@ window.deleteMatch = (id) => {
 const viewGroups = {
   inicio: ["dashboard"],
   plantel: ["players", "especiales", "votacion"],
-  fechas: ["matches", "mvp", "calendar", "awards"],
+  fechas: ["calendar", "matches", "mvp", "awards"],
   numeros: ["tabla", "rankings", "pairs", "rivalries", "leyendas"],
   sorteo: ["draw", "draft"],
   fotos: ["gallery"]
@@ -3056,6 +3014,7 @@ function groupOfPanel(panelId) {
 }
 
 function showPanel(panelId, { updateHash = true, scroll = true } = {}) {
+  if (panelId === "fechas") panelId = "calendar";
   if (viewGroups[panelId]) panelId = lastPanelInGroup[panelId] || viewGroups[panelId][0];
   if (!$(panelId)) panelId = "dashboard";
   const group = groupOfPanel(panelId);
@@ -3076,6 +3035,7 @@ function showPanel(panelId, { updateHash = true, scroll = true } = {}) {
     subnav.hidden = true;
     subnav.innerHTML = "";
   }
+  if (panelId === "calendar") renderCalendar();
   if (updateHash) history.replaceState(null, "", panelId === "dashboard" ? location.pathname + location.search : `#${panelId}`);
   if (scroll) window.scrollTo({ top: 0 });
 }
@@ -3108,15 +3068,6 @@ document.addEventListener("keydown", (event) => {
   if (!target || target !== event.target) return;
   event.preventDefault();
   target.click();
-});
-
-$("calendar-grid").addEventListener("click", (event) => {
-  const button = event.target.closest("[data-calendar-date]");
-  if (!button) return;
-  selectedCalendarDate = button.dataset.calendarDate;
-  const matches = state.matches.filter((match) => match.date === selectedCalendarDate);
-  renderCalendar();
-  if (matches.length) openMatchModal(matches[0]);
 });
 
 $("pairs-grid").addEventListener("click", (event) => {
@@ -3179,18 +3130,6 @@ document.addEventListener("keydown", (event) => {
     return;
   }
   if (event.key === "Escape") closeMatchModal();
-});
-
-$("prev-year").addEventListener("click", () => {
-  calendarYear -= 1;
-  selectedCalendarDate = null;
-  renderCalendar();
-});
-
-$("next-year").addEventListener("click", () => {
-  calendarYear += 1;
-  selectedCalendarDate = null;
-  renderCalendar();
 });
 
 $("new-player").addEventListener("click", () => {
@@ -3301,7 +3240,7 @@ $("match-form").addEventListener("submit", async (event) => {
     scoreB: score.scoreB,
     scorers: parsePlayerList($("scorers").value),
     assisters: state.matches.find(m=>m.id===id)?.assisters || [],
-    mvp: $("mvp").value,
+    mvp: $("match-mvp").value,
     goalOfMatch: $("goal-of-match").value,
     newsText: $("newsText").value.trim(),
     comment: $("comment").value.trim()
@@ -3321,6 +3260,7 @@ $("match-form").addEventListener("submit", async (event) => {
     return;
   }
   $("match-form").classList.add("hidden");
+  calendarSelect(match.date);
   renderAll();
   $("match-saved-message").textContent = "Partido guardado. Ya se actualizaron la tabla, los rankings y el calendario.";
   if (typeof motmAutoOpen === "function") motmAutoOpen(match);
@@ -3350,12 +3290,15 @@ $("match-form").addEventListener("click", (event) => {
   else if (d.cargaSource === "lista") $("paste-list-box").classList.toggle("hidden");
 });
 
-$("match-list").addEventListener("click", (event) => {
+function handleMatchOpen(event) {
   const card = event.target.closest("[data-open-match]");
   if (!card) return;
   const match = state.matches.find((item) => item.id === card.dataset.openMatch);
   if (match) openMatchModal(match);
-});
+}
+$("match-list").addEventListener("click", handleMatchOpen);
+$("calendar-detail").addEventListener("click", handleMatchOpen);
+$("awards-list").addEventListener("click", handleMatchOpen);
 
 $("generate-teams").addEventListener("click", generateTeams);
 $("confirmed-list").addEventListener("change", (event) => {
@@ -3708,6 +3651,7 @@ $("login-form").addEventListener("submit", (event) => {
 });
 $("logout-button").addEventListener("click", logoutAdmin);
 
+initCalendar();
 renderAll();
 if ("scrollRestoration" in history) history.scrollRestoration = "manual";
 showPanel(location.hash.slice(1) || "dashboard", { updateHash: false });

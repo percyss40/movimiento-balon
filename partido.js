@@ -49,6 +49,7 @@ function partidoTeams(row) {
 }
 
 function renderPartido() {
+  renderCalendar();
   const home = $("home-next");
   const next = partido.rows.filter((r) => r.match_status === "confirmed").sort((a, b) => a.match_date.localeCompare(b.match_date));
   if (home) home.innerHTML = next.map((r) => `
