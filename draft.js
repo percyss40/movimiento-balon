@@ -62,6 +62,9 @@ function draftReady() {
   return draft.row?.status === "done" && ["A", "B"].every((t) => draft.row.confirmed?.includes(t));
 }
 
+// Con el link de capitán se ve solo lo del capitán, aunque sea el navegador del admin.
+function draftAdmin() { return isAdmin() && (!draft.team || draft.adminView); }
+
 function draftSetMsg(text, tone = "") { draft.msg = { text, tone }; }
 
 function draftLinkFor(id, token) {
@@ -203,13 +206,14 @@ function renderDraftCreate() {
         <button class="btn btn-line small" type="button" id="draft-from-draw">Usar los marcados en Sorteo</button>
       </div>
       <div class="paste-box hidden" id="draft-paste-box">
-        <label for="draft-paste-input">Pegá la lista de WhatsApp, un nombre por línea. Sirven los apodos y los números adelante. Si ponés (C) al lado de dos nombres, quedan como capitanes.</label>
+        <label for="draft-paste-input">Pegá la lista de WhatsApp, un nombre por línea. Sirven los apodos y los números adelante. Si ponés (C) al lado de dos nombres, quedan como capitanes. Si viene alguien de afuera, poné "Invitado".</label>
         <textarea id="draft-paste-input" rows="8" placeholder="1. Chino (C)&#10;2. Javi (C)&#10;3. Tomi&#10;4. Zapa"></textarea>
         <button class="btn small" type="button" id="draft-paste-apply">Marcar jugadores</button>
         <div id="draft-paste-result"></div>
       </div>
       <div class="check-grid" id="draft-pool">
         ${sorted.map((p) => `<label class="check-tile"><input type="checkbox" value="${p.id}"><span class="check-name">${p.nickname}</span><span class="check-meta">${rating(p)}</span></label>`).join("")}
+        ${guestPlayers.map((p) => `<label class="check-tile"><input type="checkbox" value="${p.id}"><span class="check-name">${p.nickname}</span><span class="check-meta">no es del plantel</span></label>`).join("")}
       </div>
       <p class="hint">Con 12 jugadores más los 2 capitanes, el orden queda 1-2-2-2-2-2-1. Al crear el draft se cancela el que estuviera en curso.</p>
       <div id="draft-create-msg"></div>
@@ -221,7 +225,7 @@ function renderDraftCreate() {
 }
 
 function renderDraftLinks() {
-  if (!isAdmin() || !draft.row || draft.row.status === "cancelled") return "";
+  if (!draftAdmin() || !draft.row || draft.row.status === "cancelled") return "";
   if (draft.links?.id !== draft.row.id) {
     try { draft.links = JSON.parse(localStorage.getItem(`mb-draft-links-${draft.row.id}`) || "null"); } catch { draft.links = null; }
   }
@@ -309,7 +313,7 @@ function renderDraft() {
       ${mine ? `<button class="btn" type="button" id="draft-confirm"${chosen && !draft.busy ? "" : " disabled"}>${draft.busy ? "Guardando…" : chosen ? `Elegir a ${chosen.nickname}` : "Tocá una carta"}</button>` : ""}
     </div>` : row.status === "done" ? canchaConfirmBar(msg) : msg;
 
-  const admin = isAdmin() ? `
+  const admin = isAdmin() && !draftAdmin() ? `<p class="hint"><button class="link-btn" type="button" id="draft-admin-view">Mostrar los controles de admin</button></p>` : isAdmin() ? `
     <div class="admin-panel">
       <div class="admin-actions">
         ${draftReady() && !["confirmed", "played"].includes(row.match_status) ? `<button class="btn" type="button" data-partido="ask" data-id="${row.id}">Confirmar partido</button>` : ""}
@@ -427,6 +431,7 @@ document.addEventListener("click", async (event) => {
     catch (e) { draftSetMsg(e.message, "error"); renderDraft(); }
     return;
   }
+  if (t.closest("#draft-admin-view")) { draft.adminView = true; renderDraft(); return; }
   if (t.closest("#draft-new")) { draft.creating = true; draftSetMsg(""); renderDraft(); return; }
   if (t.closest("#draft-create-cancel")) { draft.creating = false; draftSetMsg(""); renderDraft(); return; }
   if (t.closest("#draft-from-draw")) {

@@ -13,6 +13,11 @@ function listaParse(text) {
     const words = norm.split(/\s+/).filter((w) => w && !/^\d+(hs|h)?$/.test(w));
     const name = words.filter((w) => !listaIgnore.has(w)).join(" ");
     if (!name) return;
+    if (/\binvitad[oa]s?\b|\binv\b/.test(norm)) {
+      const guest = guestPlayers.find((p) => !used.has(p.id));
+      if (guest) { used.add(guest.id); found.push(guest.id); }
+      return;
+    }
     // "el picante" es un apodo: primero se busca la frase entera.
     const hit = fuzzyFindPlayer(words.join(" ")) || {}, short = hit.player && !hit.ambiguous ? hit : fuzzyFindPlayer(name);
     if (short?.player && !short.ambiguous && !used.has(short.player.id)) {
@@ -45,7 +50,7 @@ function listaDoubts(n, doubts) {
       const first = d.candidates.map(byId).filter(Boolean), rest = sorted.filter((p) => !d.candidates.includes(p.id));
       const opt = (p) => `<option value="${p.id}">${p.nickname}</option>`;
       return `<label class="lista-duda"><span>${escapeText(d.line)}${d.repeated ? " <small>(repetido)</small>" : ""}</span>
-        <select data-lista-duda><option value="">${first.length ? "¿Cuál es?" : "No juega o no está"}</option>${first.length ? `<optgroup label="Puede ser">${first.map(opt).join("")}</optgroup><optgroup label="Otros">${rest.map(opt).join("")}</optgroup>` : rest.map(opt).join("")}</select></label>`;
+        <select data-lista-duda><option value="">${first.length ? "¿Cuál es?" : "Elegir…"}</option><option value="invitado">Invitado</option>${first.length ? `<optgroup label="Puede ser">${first.map(opt).join("")}</optgroup><optgroup label="Otros">${rest.map(opt).join("")}</optgroup>` : rest.map(opt).join("")}</select></label>`;
     }).join("")}`;
 }
 
@@ -68,7 +73,9 @@ document.addEventListener("change", (event) => {
   if (!s.matches?.("[data-lista-duda]")) return;
   const mark = (id, on) => { const i = document.querySelector(`#draft-pool input[value="${id}"]`); if (i && !i.disabled) i.checked = on; };
   if (s.dataset.prev) mark(s.dataset.prev, false);
-  if (s.value) mark(s.value, true);
-  s.dataset.prev = s.value;
+  // Cada invitado ocupa el próximo lugar libre.
+  const id = s.value === "invitado" ? document.querySelector('#draft-pool input[value^="invitado-"]:not(:checked)')?.value || "" : s.value;
+  if (id) mark(id, true);
+  s.dataset.prev = id;
   draftUpdateCount();
 });
