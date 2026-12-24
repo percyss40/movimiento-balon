@@ -348,7 +348,14 @@ function formPills(results) {
 }
 const avg = (nums) => Math.round(nums.reduce((a, b) => a + Number(b), 0) / nums.length);
 const pct = (wins, played) => played ? Math.round((wins / played) * 100) : 0;
-const byId = (id) => state.players.find((p) => p.id === id);
+// Invitados: juegan el partido pero no son del plantel. No se guardan como jugadores
+// ni cuentan en tablas, rankings, duplas o rivalidades.
+const guestPlayers = [1, 2, 3, 4].map((n) => ({
+  id: `invitado-${n}`, nickname: n === 1 ? "Invitado" : `Invitado ${n}`, guest: true, aliases: [], tags: [], cardStyle: "normal", role: "field",
+  position: "Jugador de campo", overall: 70, pace: 70, shooting: 70, passing: 70, dribbling: 70, defense: 70, physical: 70
+}));
+const isGuest = (id) => typeof id === "string" && id.startsWith("invitado-");
+const byId = (id) => (isGuest(id) ? guestPlayers.find((p) => p.id === id) : state.players.find((p) => p.id === id));
 const today = () => localIsoDate(new Date());
 
 function loadState() {
@@ -905,7 +912,7 @@ function renderHallOfFame() {
     state.matches.forEach((m) => {
       const counts = m.scorers.reduce((acc, id) => { acc[id] = (acc[id] || 0) + 1; return acc; }, {});
       Object.entries(counts).forEach(([id, g]) => {
-        if (!best || g > best.goals) best = { id, goals: g, date: m.date };
+        if (!isGuest(id) && (!best || g > best.goals)) best = { id, goals: g, date: m.date };
       });
     });
     return best;
@@ -1151,7 +1158,7 @@ function renderTopScorer() {
   if ($("home-scorer-year")) $("home-scorer-year").textContent = year;
   const seasonMatches = state.matches.filter(m => m.date.startsWith(year));
   const goals = {};
-  seasonMatches.forEach(m => m.scorers.forEach(id => { goals[id] = (goals[id] || 0) + 1; }));
+  seasonMatches.forEach(m => m.scorers.filter(id => !isGuest(id)).forEach(id => { goals[id] = (goals[id] || 0) + 1; }));
   const ranked = Object.entries(goals)
     .sort((a, b) => b[1] - a[1])
     .filter(([id]) => byId(id));
@@ -1256,6 +1263,7 @@ function playerTagsHtml(p) {
 // Nombre corto para la carta: el apodo entre comillas si lo hay, si no el apellido.
 function cardName(p) {
   const name = p.nickname || "";
+  if (p.guest) return name;
   const quoted = name.match(/"([^"]+)"/);
   if (quoted) return quoted[1];
   const words = name.replace(/,/g, "").trim().split(/\s+/);
@@ -1264,7 +1272,7 @@ function cardName(p) {
 
 function fifaCard(p, { interactive = true } = {}) {
   const positions = playerPositions(p);
-  const pos = positionShort[positions[0]] || "JUG";
+  const pos = p.guest ? "INV" : positionShort[positions[0]] || "JUG";
   const isKeeper = positions[0] === "goalkeeper" || p.position === "Arquero";
   const stats = isKeeper
     ? [["EST", p.pace], ["REF", p.shooting], ["SAQ", p.passing], ["MAN", p.dribbling], ["POS", p.defense], ["ACH", p.physical]]
@@ -1298,7 +1306,7 @@ function renderPlayers() {
 }
 
 function cardVisualClass(player) {
-  return player.cardStyle === "legend" ? "legend" : cardTier(player);
+  return player.guest ? "guest" : player.cardStyle === "legend" ? "legend" : cardTier(player);
 }
 
 function cardRoleLabel(player) {
@@ -2014,7 +2022,8 @@ function renderPairs() {
 
 function pairStats(matches = state.matches) {
   const map = new Map();
-  const add = (ids, match, won) => {
+  const add = (all, match, won) => {
+    const ids = all.filter((id) => !isGuest(id));
     for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
       const key = [ids[i], ids[j]].sort().join("|");
       const item = map.get(key) || { ids: key.split("|"), played: 0, wins: 0, goals: 0, matches: [] };
@@ -2032,7 +2041,7 @@ function pairStats(matches = state.matches) {
         won,
         scoreA: match.scoreA,
         scoreB: match.scoreB,
-        side: ids === match.teamA ? "A" : "B",
+        side: all === match.teamA ? "A" : "B",
         goals: pairGoals
       });
       map.set(key, item);
@@ -2400,6 +2409,7 @@ function rivalryStats(matches = state.matches) {
 }
 
 function touchRival(map, player, rival, match, side) {
+  if (isGuest(player) || isGuest(rival)) return;
   const key = `${player}|${rival}`;
   const won = side === "A" ? match.scoreA > match.scoreB : match.scoreB > match.scoreA;
   const lost = side === "A" ? match.scoreA < match.scoreB : match.scoreB < match.scoreA;
@@ -2431,7 +2441,7 @@ function keeperSlayerCard(matches = state.matches) {
       if (!keeperSide) return;
       const rivalTeam = keeperSide === "A" ? match.teamB : match.teamA;
       match.scorers.forEach((scorerId) => {
-        if (!rivalTeam.includes(scorerId)) return;
+        if (!rivalTeam.includes(scorerId) || isGuest(scorerId)) return;
         totals[scorerId] = (totals[scorerId] || 0) + 1;
       });
     });
@@ -2705,7 +2715,8 @@ function surveyGroups(rows) {
 }
 
 function renderSelects() {
-  const options = state.players.map((p) => `<option value="${p.id}">${p.nickname} (${playerPositionSummary(p)})</option>`).join("");
+  const options = state.players.map((p) => `<option value="${p.id}">${p.nickname} (${playerPositionSummary(p)})</option>`).join("")
+    + guestPlayers.map((p) => `<option value="${p.id}">${p.nickname}</option>`).join("");
   // Conserva lo elegido, por si se redibuja con el formulario abierto.
   ["team-a", "team-b"].forEach((id) => { const chosen = readMulti(id); $(id).innerHTML = options; setMulti(id, chosen); });
   const keep = [$("mvp").value, $("goal-of-match").value];
@@ -2772,6 +2783,8 @@ function renderMatchForm() {
     <button class="btn btn-line small" type="button" data-carga-source="lista">Pegar lista de WhatsApp</button>`;
 
   const free = state.players.filter((p) => !chosen.includes(p.id)).sort(byName);
+  const guest = guestPlayers.find((p) => !chosen.includes(p.id));
+  if (guest) free.push(guest); // siempre hay uno más para sumar
   // Con los equipos ya armados, la lista queda plegada.
   const folded = chosen.length >= 10;
   const wasOpen = $("carga-free").querySelector("details")?.open;
@@ -2870,7 +2883,7 @@ function normalizeName(name) {
 
 function findPlayerByInput(input) {
   const normalized = normalizeName(input);
-  const exact = state.players.find((p) => normalizeName(p.nickname) === normalized);
+  const exact = [...state.players, ...guestPlayers].find((p) => normalizeName(p.nickname) === normalized);
   if (exact) return exact;
   const partial = state.players.filter((p) => normalizeName(p.nickname).includes(normalized));
   return partial.length === 1 ? partial[0] : null;
@@ -3437,6 +3450,8 @@ function normalizeForMatch(str) {
 function fuzzyFindPlayer(name) {
   const norm = normalizeForMatch(name);
   if (!norm) return null;
+  const guest = guestPlayers.find((p) => normalizeForMatch(p.nickname) === norm);
+  if (guest) return { player: guest, ambiguous: false };
   const words = norm.split(/\s+/);
   const matches = state.players.filter((p) => {
     const nickNorm = normalizeForMatch(p.nickname);
@@ -3502,6 +3517,7 @@ function openPasteResolver(unresolvedItems) {
       <span class="paste-resolve-team ${item.team === "A" ? "white" : "black"}">${item.team === "A" ? "Blanco" : "Negro"}</span>
       <select class="paste-resolve-select" data-resolve-index="${i}" data-resolve-team="${item.team}">
         <option value="">Ningún jugador</option>
+        ${guestPlayers.map((p) => `<option value="${p.id}">${p.nickname}</option>`).join("")}
         ${state.players.map((p) => {
           const pre = item.candidates && item.candidates.some((c) => c.id === p.id) ? "(parecido) " : "";
           return `<option value="${p.id}"${item.candidates && item.candidates[0]?.id === p.id ? " selected" : ""}>${pre}${p.nickname}</option>`;

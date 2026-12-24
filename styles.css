@@ -421,6 +421,7 @@ body[data-theme="dark"] .form-pill { color: #0d0f0d; }
 .fut:focus-visible { outline: none; }
 .fut.silver { --c1: #f6f7f3; --c2: #b3b6ae; --fg: #1d1f1b; --rule: rgba(29, 31, 27, .22); }
 .fut.elite  { --c1: #2c2c2c; --c2: #000; --fg: #f0d68a; --rule: rgba(240, 214, 138, .3); }
+.fut.guest  { --c1: #e3e4df; --c2: #8b8f88; --fg: #111; --rule: rgba(17, 17, 17, .25); }
 .fut.legend { --c1: #3b8a52; --c2: #123220; --fg: #f6f0d6; --rule: rgba(246, 240, 214, .3); }
 
 .fut-top { position: absolute; top: 9%; left: 8%; width: 24%; display: flex; flex-direction: column; align-items: center; gap: 1cqi; z-index: 1; }
