@@ -90,7 +90,7 @@ async function draftLoad(id) {
 
 function draftApply(row) {
   const changed = row?.id !== draft.row?.id;
-  if (changed) { draft.team = null; draft.token = null; draft.selected = null; }
+  if (changed) { cancha.local = { A: null, B: null }; cancha.held = null; draft.team = null; draft.token = null; draft.selected = null; }
   if (row && draft.row && row.id === draft.row.id && new Date(row.updated_at) < new Date(draft.row.updated_at)) return; // llegó una versión vieja
   draft.row = row;
   if (draft.selected && (row?.picks.includes(draft.selected) || row?.status !== "picking")) draft.selected = null;
@@ -230,6 +230,8 @@ function renderDraftLinks() {
 function renderDraft() {
   const el = $("draft-content");
   if (!el) return;
+  // Redibujar en medio de un arrastre lo cortaría: queda para cuando se suelta.
+  if (cancha.drag) { cancha.pendingRender = true; return; }
   if (MB_TEST && typeof renderPrueba === "function") renderPrueba();
   const row = draft.row;
   const msg = draft.msg.text ? `<p class="vote-msg ${draft.msg.tone}" role="status">${draft.msg.text}</p>` : "";
@@ -272,7 +274,7 @@ function renderDraft() {
     .sort((a, b) => rating(b) - rating(a) || a.nickname.localeCompare(b.nickname, "es"));
   const pool = row.status === "picking" ? `
     <h3 class="draft-subtitle">Disponibles <span class="muted">(${available.length})</span></h3>
-    <div class="motm-cards draft-pool"${mine ? ' role="radiogroup" aria-label="Jugadores disponibles"' : ""}>
+    <div class="motm-cards draft-pool${cancha.view === "cancha" ? " draggable" : ""}"${mine ? ' role="radiogroup" aria-label="Jugadores disponibles"' : ""}>
       ${available.map((p) => `
         <div class="motm-slot${draft.selected === p.id ? " selected" : ""}${mine ? " pickable" : ""}"${mine ? ` role="radio" tabindex="0" aria-checked="${draft.selected === p.id}" data-draft-pick="${p.id}" aria-label="${p.nickname}, media ${rating(p)}"` : ""}>
           ${fifaCard(p, { interactive: false })}
@@ -304,7 +306,8 @@ function renderDraft() {
     <div class="draft-board">
       <header class="draft-status">${status}${role}${draftCoin(row)}</header>
       ${draftSequence(row)}
-      <div class="pecheras draft-teams">${team("A")}${team("B")}</div>
+      ${canchaToggle()}
+      ${cancha.view === "cancha" ? renderCancha() : `<div class="pecheras draft-teams">${team("A")}${team("B")}</div>`}
       ${pool}
       ${captainBar}
     </div>
@@ -334,10 +337,26 @@ async function draftCreate(capA, capB, pool) {
   await draftLoad(res.id);
 }
 
+async function draftDoPick(id) {
+  const who = draftActing();
+  if (!id || draft.busy || !who) return false;
+  let ok = false;
+  draft.busy = true; draftSetMsg(""); renderDraft();
+  try {
+    const row = await draftTimeout(voteRpc("mb_draft_pick", { p_id: draft.row.id, p_token: who.token, p_player_id: id }));
+    if (draft.selected === id) draft.selected = null;
+    draftApply(row);
+    ok = true;
+  } catch (e) { draftSetMsg(e.message, "error"); await draftLoad(); }
+  draft.busy = false; renderDraft();
+  return ok;
+}
+
 function draftPickCard(id) {
   const cur = draftCurrent(draft.row);
   if (!cur || draftActing()?.team !== cur.team) return;
   draft.selected = id;
+  cancha.held = null;
   draftSetMsg("");
   renderDraft();
   document.querySelector(`[data-draft-pick="${id}"]`)?.focus();
@@ -374,16 +393,8 @@ document.addEventListener("click", async (event) => {
     return;
   }
   if (t.closest("#draft-confirm")) {
-    if (!draft.selected || draft.busy) return;
-    const who = draftActing(), sent = draft.selected;
-    if (!who) return;
-    draft.busy = true; draftSetMsg(""); renderDraft();
-    try {
-      const row = await draftTimeout(voteRpc("mb_draft_pick", { p_id: draft.row.id, p_token: who.token, p_player_id: sent }));
-      if (draft.selected === sent) draft.selected = null;
-      draftApply(row);
-    } catch (e) { draftSetMsg(e.message, "error"); await draftLoad(); }
-    draft.busy = false; renderDraft(); return;
+    await draftDoPick(draft.selected);
+    return;
   }
   if (t.closest("#draft-undo") || t.closest("#draft-admin-undo")) {
     if (draft.busy) return;
