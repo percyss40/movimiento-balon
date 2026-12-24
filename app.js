@@ -7,6 +7,17 @@ const supabaseConfig = {
   key: "sb_publishable_NMG86Tzb1tqVVLcj011F0w_WVgqZCfM"
 };
 let supabaseClient = null;
+// Modo prueba: ?prueba en la dirección. Nada se guarda en los datos reales. Ver prueba.js.
+const MB_TEST = new URLSearchParams(location.search).has("prueba");
+function blockWritesInTest(client) {
+  const from = client.from.bind(client);
+  const fake = { eq() { return fake; }, select() { return fake; }, then(ok, bad) { return Promise.resolve({ data: null, error: null }).then(ok, bad); } };
+  client.from = (table) => {
+    const query = from(table);
+    for (const m of ["insert", "upsert", "update", "delete"]) query[m] = () => fake;
+    return query;
+  };
+}
 let currentUser = null;
 const rosterNames = [
   "Cardozo, Manuel",
@@ -348,6 +359,7 @@ function loadState() {
 }
 
 function saveState() {
+  if (MB_TEST) return;
   localStorage.setItem(storageKey, JSON.stringify(state));
 }
 
@@ -357,6 +369,7 @@ function setupSupabase() {
     return;
   }
   supabaseClient = window.supabase.createClient(supabaseConfig.url, supabaseConfig.key);
+  if (MB_TEST) blockWritesInTest(supabaseClient);
   supabaseClient.auth.getSession().then(({ data }) => {
     currentUser = data.session?.user || null;
     updateCloudStatus();
@@ -3024,7 +3037,7 @@ function showPanel(panelId, { updateHash = true, scroll = true } = {}) {
     subnav.hidden = true;
     subnav.innerHTML = "";
   }
-  if (updateHash) history.replaceState(null, "", panelId === "dashboard" ? location.pathname : `#${panelId}`);
+  if (updateHash) history.replaceState(null, "", panelId === "dashboard" ? location.pathname + location.search : `#${panelId}`);
   if (scroll) window.scrollTo({ top: 0 });
 }
 

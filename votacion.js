@@ -130,6 +130,9 @@ function voteDaysUntil(iso) {
 // ---------- acceso a datos ----------
 async function voteRpc(name, params) {
   if (window.MB_VOTE_MOCK) return voteMockRpc(name, params);
+  if (MB_TEST && ["mb_vote_submit", "mb_vote_admin_codes", "mb_vote_admin_reset_code", "mb_draft_create", "mb_motm_open"].includes(name)) {
+    throw new Error("En modo prueba no se pueden cambiar datos reales.");
+  }
   if (!supabaseClient) throw new Error("No hay conexión con la base de datos. Probá recargar la página.");
   const { data, error } = await supabaseClient.rpc(name, params);
   if (error) throw new Error(error.message || "No se pudo completar la operación.");

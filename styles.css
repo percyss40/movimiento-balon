@@ -1121,3 +1121,23 @@ body[data-theme="dark"] .form-pill { color: #0d0f0d; }
 @media (prefers-reduced-motion: reduce) {
   .draft-coin.flip { animation: none; }
 }
+
+/* =========================================================
+   MODO PRUEBA
+   ========================================================= */
+.prueba-panel { background: #ffe28a; color: #000; border-bottom: 2px solid #000; }
+.prueba-inner { max-width: var(--page); margin: 0 auto; padding: 14px var(--gutter); display: grid; gap: 12px; }
+.prueba-top { display: flex; justify-content: space-between; gap: 6px 18px; flex-wrap: wrap; }
+.prueba-top a { color: inherit; font-weight: 700; }
+.prueba-steps { display: flex; flex-wrap: wrap; gap: 14px 32px; }
+.prueba-steps h3 { font-size: 1rem; margin-bottom: 6px; }
+.prueba-panel .btn { background: #000; color: #fff; border-color: #000; }
+.prueba-panel .btn-line { background: transparent; color: #000; }
+.prueba-panel .btn-line:hover { background: #000; color: #fff; }
+.prueba-panel .vote-msg { background: #fff; color: #000; }
+.prueba-panel .link-btn { color: inherit; }
+.prueba-codes summary { cursor: pointer; font-weight: 700; }
+.prueba-codes ul { list-style: none; padding: 0; margin: 8px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 6px 24px; font-size: 0.9375rem; }
+.prueba-codes li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; align-items: baseline; }
+.draft-links li:has(a) { grid-template-columns: minmax(0, 170px) minmax(0, 1fr) auto auto; }
+@media (max-width: 640px) { .draft-links li:has(a) { grid-template-columns: 1fr auto auto; } }
