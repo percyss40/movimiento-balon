@@ -127,6 +127,7 @@ function draftSubscribe() {
     .on("postgres_changes", { event: "*", schema: "public", table: "mb_drafts" }, (payload) => {
       const row = payload.new;
       if (!row?.id || row.is_test !== MB_TEST) return;
+      partidoApply(row);
       if (draft.row && row.id === draft.row.id) {
         draftApply(row);
         renderDraft();
@@ -137,7 +138,7 @@ function draftSubscribe() {
     })
     .subscribe((status) => {
       draft.live = status === "SUBSCRIBED";
-      if (draft.live) draftLoad(); // por si algo cambió mientras se conectaba
+      if (draft.live) { draftLoad(); partidoLoad(); } // por si algo cambió mientras se conectaba
     });
 }
 
@@ -299,7 +300,8 @@ function renderDraft() {
   const admin = isAdmin() ? `
     <div class="admin-panel">
       <div class="admin-actions">
-        ${draftReady() ? `<button class="btn btn-line" type="button" id="draft-to-match">Después del partido: cargar el resultado</button>` : ""}
+        ${draftReady() && !["confirmed", "played"].includes(row.match_status) ? `<button class="btn" type="button" data-partido="ask" data-id="${row.id}">Confirmar partido</button>` : ""}
+        ${row.match_status === "confirmed" ? `<button class="btn btn-line" type="button" data-partido="result" data-id="${row.id}">Después del partido: cargar el resultado</button>` : ""}
         ${row.status === "picking" ? `<button class="btn btn-line" type="button" id="draft-cancel">Cancelar draft</button>` : ""}
         <button class="btn btn-line" type="button" id="draft-new">Armar otro draft</button>
       </div>
@@ -419,13 +421,6 @@ document.addEventListener("click", async (event) => {
     document.querySelectorAll("#draft-pool input").forEach((i) => { if (!i.disabled) i.checked = marked.has(i.value); });
     draftUpdateCount(); return;
   }
-  if (t.closest("#draft-to-match")) {
-    if (!requireAdmin() || draft.row?.status !== "done") return;
-    const teams = draftTeams(draft.row);
-    showPanel("matches");
-    $("new-match").click();
-    setMatchTeams(teams.A, teams.B);
-  }
 });
 
 document.addEventListener("keydown", (event) => {
@@ -438,4 +433,5 @@ document.addEventListener("mb:auth", () => renderDraft());
 
 // ---------- arranque ----------
 if (!draftHandleHash()) draftLoad();
+partidoLoad();
 draftSubscribe();

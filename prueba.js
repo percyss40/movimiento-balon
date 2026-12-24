@@ -89,7 +89,7 @@ const pruebaActions = {
       await canchaSave(t, { f, s });
       await canchaConfirm(t, true);
     }
-    return "Equipos confirmados. Abajo están las imágenes.";
+    return "Equipos confirmados. Falta que confirmes el partido como admin.";
   },
   async mvp() {
     let teams;
@@ -117,7 +117,8 @@ const pruebaActions = {
     await voteRpc("mb_test_clear", {});
     draft.row = null; draft.links = null; draft.team = null; draft.token = null; draftRouteId = null; draft.creating = false;
     motm.session = null; motm.selected = null; motmSetMsg("");
-    await draftLoad(); await motmLoad();
+    partido.later = {}; partidoClose();
+    await draftLoad(); await motmLoad(); await partidoLoad();
     return "Prueba borrada.";
   }
 };

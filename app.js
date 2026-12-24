@@ -971,7 +971,7 @@ function renderAll() {
   renderHallOfFame();
   if (typeof renderVotacion === "function") renderVotacion();
   if (typeof renderMotm === "function") renderMotm();
-  if (typeof renderDraft === "function") renderDraft();
+  if (typeof renderDraft === "function") { renderDraft(); renderPartido(); }
   updateAdminVisibility();
 }
 
@@ -2765,9 +2765,9 @@ function renderMatchForm() {
   const byName = (x, y) => x.nickname.localeCompare(y.nickname, "es");
   const chosen = matchPlayerIds();
 
-  const draftDone = typeof draft !== "undefined" && draft.row?.status === "done";
+  const confirmed = typeof partido === "undefined" ? [] : partido.rows.filter((r) => r.match_status === "confirmed");
   $("carga-sources").innerHTML = `
-    ${draftDone ? `<button class="btn small" type="button" data-carga-source="draft">Usar equipos del draft</button>` : ""}
+    ${confirmed.map((r) => `<button class="btn small" type="button" data-carga-source="draft" data-draft-id="${r.id}">Usar el partido del ${partidoDay(r.match_date)}</button>`).join("")}
     ${pendingDraw ? `<button class="btn small" type="button" data-carga-source="sorteo">Usar equipos del sorteo</button>` : ""}
     <button class="btn btn-line small" type="button" data-carga-source="lista">Pegar lista de WhatsApp</button>`;
 
@@ -3220,6 +3220,7 @@ $("player-form").addEventListener("submit", (event) => {
 });
 
 function openMatchEditor(title) {
+  partido.loadingId = null;
   $("match-editor-title").textContent = title;
   matchFormError("");
   $("match-saved-message").textContent = "";
@@ -3293,6 +3294,7 @@ $("match-form").addEventListener("submit", async (event) => {
   renderAll();
   $("match-saved-message").textContent = "Partido guardado. Ya se actualizaron la tabla, los rankings y el calendario.";
   if (typeof motmAutoOpen === "function") motmAutoOpen(match);
+  partidoPlayed();
   $("match-saved-message").scrollIntoView({behavior:"smooth",block:"center"});
 });
 
@@ -3313,8 +3315,7 @@ $("match-form").addEventListener("click", (event) => {
     $("match-outcome").value = d.cargaResult;
     renderMatchForm();
   } else if (d.cargaSource === "draft") {
-    const teams = draftTeams(draft.row);
-    setMatchTeams(teams.A, teams.B);
+    partidoFill(partido.rows.find((r) => r.id === d.draftId));
   } else if (d.cargaSource === "sorteo") setMatchTeams(pendingDraw.teamA, pendingDraw.teamB);
   else if (d.cargaSource === "lista") $("paste-list-box").classList.toggle("hidden");
 });

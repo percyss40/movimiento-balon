@@ -1212,7 +1212,7 @@ body[data-theme="dark"] .form-pill { color: #0d0f0d; }
 /* =========================================================
    AVISOS DEL DRAFT
    ========================================================= */
-#draft-aviso { position: fixed; left: 0; right: 0; top: 74px; z-index: 70; display: flex; justify-content: center; padding: 0 12px; pointer-events: none; }
+#draft-aviso { position: fixed; left: 0; right: 0; top: 74px; z-index: 55; display: flex; justify-content: center; padding: 0 12px; pointer-events: none; }
 .aviso {
   display: flex; align-items: center; gap: 18px; width: min(520px, 100%); padding: 12px 22px 12px 14px;
   background: #2b6a3c; color: #fff; border: 2px solid #000; box-shadow: 0 14px 34px rgba(0,0,0,.35);
@@ -1291,3 +1291,21 @@ body[data-theme="dark"] .form-pill { color: #0d0f0d; }
 }
 
 .cancha-wish { width: 100%; opacity: .75; outline: 4px dashed #ffe28a; outline-offset: 3px; }
+
+/* =========================================================
+   CONFIRMAR PARTIDO Y PRÓXIMO PARTIDO
+   ========================================================= */
+.partido-lead { margin-bottom: 16px; max-width: 60ch; }
+.partido-date { display: grid; gap: 6px; max-width: 240px; margin: 18px 0; font-weight: 700; }
+#partido-modal .pechera { padding: 14px 18px; }
+.proximo { margin: 0 0 48px; }
+.proximo .last-match-head p { font-weight: 700; color: var(--ink); }
+.proximo .last-match-head p::first-letter { text-transform: uppercase; }
+.proximo .admin-actions { margin-top: 14px; }
+@media (max-width: 640px) {
+  #partido-modal .pecheras { grid-template-columns: 1fr 1fr; }
+  #partido-modal .pechera { padding: 10px; }
+  #partido-modal .pechera .avatar-sm { display: none; }
+  #partido-modal .draft-pick { grid-template-columns: minmax(0, 1fr) auto; }
+  #partido-modal .pechera-name, #partido-modal .draft-team-media { font-size: 1.5rem; }
+}
