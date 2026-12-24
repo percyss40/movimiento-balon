@@ -92,6 +92,7 @@ function draftApply(row) {
   const changed = row?.id !== draft.row?.id;
   if (changed) { cancha.local = { A: null, B: null }; cancha.held = null; draft.team = null; draft.token = null; draft.selected = null; }
   if (row && draft.row && row.id === draft.row.id && new Date(row.updated_at) < new Date(draft.row.updated_at)) return; // llegó una versión vieja
+  if (row && !changed) draftAnnounce(draft.row, row);
   draft.row = row;
   if (draft.selected && (row?.picks.includes(draft.selected) || row?.status !== "picking")) draft.selected = null;
 }
@@ -160,7 +161,7 @@ window.addEventListener("hashchange", draftHandleHash);
 function draftMiniRow(id, isCaptain) {
   const p = byId(id);
   if (!p) return "";
-  return `<li class="draft-pick">${playerAvatar(p)}<span class="draft-pick-name">${p.nickname}${isCaptain ? " <small>(C)</small>" : ""}</span><span class="draft-pick-media">${rating(p)}</span></li>`;
+  return `<li class="draft-pick${draftJustPicked(id) ? " just-picked" : ""}">${playerAvatar(p)}<span class="draft-pick-name">${p.nickname}${isCaptain ? " <small>(C)</small>" : ""}</span><span class="draft-pick-media">${rating(p)}</span></li>`;
 }
 
 function draftSequence(row) {
@@ -294,7 +295,7 @@ function renderDraft() {
   const admin = isAdmin() ? `
     <div class="admin-panel">
       <div class="admin-actions">
-        ${row.status === "done" ? `<button class="btn" type="button" id="draft-to-match">Cargar resultado con estos equipos</button>` : ""}
+        ${row.status === "done" ? `<button class="btn btn-line" type="button" id="draft-to-match">Después del partido: cargar el resultado</button>` : ""}
         ${row.status !== "cancelled" && row.picks.length ? `<button class="btn btn-line" type="button" id="draft-admin-undo">Deshacer la última elección</button>` : ""}
         ${row.status === "picking" ? `<button class="btn btn-line" type="button" id="draft-cancel">Cancelar draft</button>` : ""}
         <button class="btn btn-line" type="button" id="draft-new">Armar otro draft</button>
@@ -306,12 +307,14 @@ function renderDraft() {
     <div class="draft-board">
       <header class="draft-status">${status}${role}${draftCoin(row)}</header>
       ${draftSequence(row)}
+      ${renderDraftImages()}
       ${canchaToggle()}
       ${cancha.view === "cancha" ? renderCancha() : `<div class="pecheras draft-teams">${team("A")}${team("B")}</div>`}
       ${pool}
       ${captainBar}
     </div>
     ${admin}`;
+  draftUpdateTitle(Boolean(mine && draft.team));
 }
 
 function draftUpdateCount() {
@@ -423,8 +426,9 @@ document.addEventListener("click", async (event) => {
   if (t.closest("#draft-to-match")) {
     if (!requireAdmin() || draft.row?.status !== "done") return;
     const teams = draftTeams(draft.row);
-    pendingDraw = { teamA: teams.A, teamB: teams.B };
-    $("save-draw").click();
+    showPanel("matches");
+    $("new-match").click();
+    setMatchTeams(teams.A, teams.B);
   }
 });
 

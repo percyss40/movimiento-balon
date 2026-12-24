@@ -349,7 +349,7 @@ function formPills(results) {
 const avg = (nums) => Math.round(nums.reduce((a, b) => a + Number(b), 0) / nums.length);
 const pct = (wins, played) => played ? Math.round((wins / played) * 100) : 0;
 const byId = (id) => state.players.find((p) => p.id === id);
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => localIsoDate(new Date());
 
 function loadState() {
   const saved = localStorage.getItem(storageKey);
@@ -2706,11 +2706,14 @@ function surveyGroups(rows) {
 
 function renderSelects() {
   const options = state.players.map((p) => `<option value="${p.id}">${p.nickname} (${playerPositionSummary(p)})</option>`).join("");
-  ["team-a", "team-b"].forEach((id) => $(id).innerHTML = options);
+  // Conserva lo elegido, por si se redibuja con el formulario abierto.
+  ["team-a", "team-b"].forEach((id) => { const chosen = readMulti(id); $(id).innerHTML = options; setMulti(id, chosen); });
+  const keep = [$("mvp").value, $("goal-of-match").value];
   $("mvp").innerHTML = `<option value="">Sin MVP</option>${options}`;
   $("goal-of-match").innerHTML = `<option value="">Sin gol del partido</option>${options}`;
-  renderMatchPlayerPicker();
-  renderGoalPlayerPicker();
+  $("mvp").value = keep[0];
+  $("goal-of-match").value = keep[1];
+  renderMatchForm();
 }
 
 function empty(text) {
@@ -2731,31 +2734,86 @@ function selectedTeamForPlayer(id) {
   return "";
 }
 
-let matchAssignTeam = "white";
-function setMatchAssignTeam(team) {
-  matchAssignTeam = team;
-  for (const [id, side] of [["assign-white","white"],["assign-black","black"]]) {
-    const b = $(id);
-    b.setAttribute("aria-pressed", String(side === team));
-    b.classList.toggle("btn-line", side !== team);
-  }
+// ===== Cargar partido =====
+let matchOutcomeManual = false; // true si el admin tocó el resultado a mano
+
+function lastSunday() {
+  const d = new Date();
+  d.setDate(d.getDate() - d.getDay());
+  return localIsoDate(d);
 }
-function renderMatchPlayerPicker() {
-  if (!$("match-player-picker")) return;
-  const filter = normalizeForMatch($("match-search").value);
-  $("team-counts").textContent = `Blanco: ${readMulti("team-a").length} · Negro: ${readMulti("team-b").length} · Tocá nuevamente para quitar del equipo elegido.`;
-  $("match-player-picker").innerHTML = [...state.players].sort((a,b)=>a.nickname.localeCompare(b.nickname)).filter(p=>!filter || normalizeForMatch([p.nickname,...(p.aliases || [])].join(" ")).includes(filter)).map((p) => {
-    const team = selectedTeamForPlayer(p.id);
-    const label = team === "white" ? "Blanco" : team === "black" ? "Negro" : "Libre";
+
+function matchGoals() {
+  const counts = scorerCountMap();
+  const sum = (side) => readMulti(side).reduce((n, id) => n + (counts[id] || 0), 0);
+  return { counts, a: sum("team-a"), b: sum("team-b") };
+}
+
+function setMatchTeams(teamA, teamB) {
+  setMulti("team-a", teamA);
+  setMulti("team-b", teamB);
+  const counts = scorerCountMap(), active = new Set(matchPlayerIds());
+  Object.keys(counts).forEach((id) => { if (!active.has(id)) delete counts[id]; });
+  writeScorersFromCounts(counts);
+  renderMatchForm();
+}
+
+function renderMatchForm() {
+  const { counts, a, b } = matchGoals();
+  const outcome = $("match-outcome");
+  if (!matchOutcomeManual) outcome.value = a + b === 0 ? "" : a > b ? "A" : b > a ? "B" : "draw";
+  const byName = (x, y) => x.nickname.localeCompare(y.nickname, "es");
+  const chosen = matchPlayerIds();
+
+  const draftDone = typeof draft !== "undefined" && draft.row?.status === "done";
+  $("carga-sources").innerHTML = `
+    ${draftDone ? `<button class="btn small" type="button" data-carga-source="draft">Usar equipos del draft</button>` : ""}
+    ${pendingDraw ? `<button class="btn small" type="button" data-carga-source="sorteo">Usar equipos del sorteo</button>` : ""}
+    <button class="btn btn-line small" type="button" data-carga-source="lista">Pegar lista de WhatsApp</button>`;
+
+  const free = state.players.filter((p) => !chosen.includes(p.id)).sort(byName);
+  // Con los equipos ya armados, la lista queda plegada.
+  const folded = chosen.length >= 10;
+  const wasOpen = $("carga-free").querySelector("details")?.open;
+  $("carga-free").innerHTML = free.length ? `${folded ? `<details${wasOpen ? " open" : ""}><summary>¿Falta alguien?</summary>` : ""}
+    <p class="hint">Tocá B para sumarlo a Blanco o N para sumarlo a Negro.</p>
+    <ul class="carga-free">${free.map((p) => `
+      <li>${playerAvatar(p)}<span>${p.nickname}</span>
+        <button type="button" class="carga-b" data-carga-team="white" data-carga-id="${p.id}" aria-label="${p.nickname} a Blanco">B</button>
+        <button type="button" class="carga-n" data-carga-team="black" data-carga-id="${p.id}" aria-label="${p.nickname} a Negro">N</button></li>`).join("")}</ul>${folded ? "</details>" : ""}` : "";
+
+  const row = (p, removable) => `
+    <li>${playerAvatar(p)}<span class="carga-name">${p.nickname}</span>
+      <span class="carga-goals">
+        <button type="button" data-goal-step="-1" data-goal-id="${p.id}" aria-label="Restar gol a ${p.nickname}"${counts[p.id] ? "" : " disabled"}>−</button>
+        <b>${counts[p.id] || 0}</b>
+        <button type="button" data-goal-step="1" data-goal-id="${p.id}" aria-label="Sumar gol a ${p.nickname}">+</button>
+      </span>
+      ${removable ? `<button type="button" class="carga-x" data-carga-team="" data-carga-id="${p.id}" aria-label="Sacar a ${p.nickname}">×</button>` : ""}</li>`;
+  const team = (side, label, tone, goals) => {
+    const players = readMulti(side).map(byId).filter(Boolean).sort(byName);
     return `
-      <button class="match-pick-card ${team}" type="button" data-match-player="${p.id}">
-        <span class="pick-avatar">${p.photo ? `<img ${imgAttrs(p.photo)} alt="" loading="lazy" style="--photo-focus: ${p.photoFocus || "center 22%"}">` : initials(p.nickname)}</span>
-        <strong>${p.nickname}</strong>
-        <small>${rating(p)}, ${playerPositionSummary(p)}</small>
-        <em>${label}</em>
-      </button>
-    `;
-  }).join("");
+      <section class="carga-team pechera-${tone}">
+        <header><span>${label} <small>${players.length} ${players.length === 1 ? "jugador" : "jugadores"}</small></span><b>${goals}</b></header>
+        <ul>${players.map((p) => row(p, true)).join("") || `<li class="carga-empty">Todavía no hay jugadores.</li>`}</ul>
+      </section>`;
+  };
+  // Partidos viejos: goleadores cargados sin lista de equipos.
+  const loose = Object.keys(counts).filter((id) => counts[id] && !chosen.includes(id)).map(byId).filter(Boolean);
+  $("carga-teams").innerHTML = team("team-a", "Blanco", "blanca", a) + team("team-b", "Negro", "negra", b)
+    + (loose.length ? `<section class="carga-team carga-loose"><header><span>Goleadores sin equipo</span></header><ul>${loose.map((p) => row(p, false)).join("")}</ul></section>` : "");
+
+  const derived = a + b === 0 ? "" : a > b ? "A" : b > a ? "B" : "draw";
+  const opt = (v, label) => `<button type="button" data-carga-result="${v}" aria-pressed="${outcome.value === v}">${label}</button>`;
+  $("carga-result").innerHTML = `
+    <div>${opt("A", "Ganó Blanco")}${opt("draw", "Empate")}${opt("B", "Ganó Negro")}</div>
+    ${derived && derived !== outcome.value ? `<p class="carga-warn">Ojo: con los goles cargados el resultado sería ${derived === "draw" ? "empate" : derived === "A" ? "Ganó Blanco" : "Ganó Negro"}. Se guarda el que marcaste.</p>` : ""}`;
+}
+
+function matchFormError(text) {
+  const el = $("match-save-status");
+  el.textContent = text;
+  el.classList.toggle("hidden", !text);
 }
 
 function setPlayerTeam(id, team) {
@@ -2770,15 +2828,7 @@ function setPlayerTeam(id, team) {
     if (!activePlayers.has(playerId)) delete counts[playerId];
   });
   writeScorersFromCounts(counts);
-  renderMatchPlayerPicker();
-  renderGoalPlayerPicker();
-}
-
-function nextPlayerTeam(id) {
-  const current = selectedTeamForPlayer(id);
-  if (!current) return "white";
-  if (current === "white") return "black";
-  return "";
+  renderMatchForm();
 }
 
 function scorerIdsFromField() {
@@ -2799,47 +2849,6 @@ function writeScorersFromCounts(counts) {
 
 function matchPlayerIds() {
   return [...new Set([...readMulti("team-a"), ...readMulti("team-b")])];
-}
-
-function renderGoalPlayerPicker() {
-  if (!$("goal-player-picker")) return;
-  const counts = scorerCountMap();
-  const ids = matchPlayerIds();
-  const players = [...new Set([...ids,...Object.keys(counts)])].map(byId).filter(Boolean);
-  const goals = side => readMulti(side).reduce((n,id)=>n+(counts[id]||0),0);
-  $("match-goal-total").textContent = `Goles cargados: Blanco ${goals("team-a")} – ${goals("team-b")} Negro`;
-  $("goal-player-picker").innerHTML = players.map((p) => `
-    <div class="goal-pick-card" style="flex-wrap:wrap">
-      <button class="link-btn" type="button" data-goal-player="${p.id}">${p.nickname}</button>
-      <div style="display:flex;gap:8px;align-items:center">
-        <button type="button" class="btn btn-line small" data-goal-step="-1" data-goal-id="${p.id}" aria-label="Restar gol a ${p.nickname}" ${counts[p.id]?"":"disabled"}>−</button>
-        <strong>${counts[p.id] || 0}</strong>
-        <button type="button" class="btn btn-line small" data-goal-step="1" data-goal-id="${p.id}" aria-label="Sumar gol a ${p.nickname}">+</button>
-      </div>
-    </div>
-  `).join("") || empty("Primero seleccioná jugadores para los equipos.");
-}
-
-function openGoalModal(id) {
-  const player = byId(id);
-  if (!player) return;
-  $("goal-player-id").value = id;
-  $("goal-player-name").textContent = player.nickname;
-  $("goal-count").value = scorerCountMap()[id] || 0;
-  $("goal-modal").classList.remove("hidden");
-}
-
-function closeGoalModal() {
-  $("goal-modal").classList.add("hidden");
-}
-
-function saveGoalCount(count) {
-  const id = $("goal-player-id").value;
-  const counts = scorerCountMap();
-  counts[id] = Math.max(0, Number(count) || 0);
-  writeScorersFromCounts(counts);
-  renderGoalPlayerPicker();
-  closeGoalModal();
 }
 
 function parsePlayerList(text) {
@@ -2984,9 +2993,9 @@ window.editMatch = (id) => {
   setMulti("team-a", m.teamA);
   setMulti("team-b", m.teamB);
   $("scorers").value = namesFromIds(m.scorers);
-  renderMatchPlayerPicker();
-  renderGoalPlayerPicker();
+  matchOutcomeManual = !teamGoals(m).ok;
   openMatchEditor("Editar partido");
+  $("carga-more").open = Boolean(m.comment || m.newsText || m.goalOfMatch);
 };
 
 window.deleteMatch = (id) => {
@@ -3212,30 +3221,27 @@ $("player-form").addEventListener("submit", (event) => {
 
 function openMatchEditor(title) {
   $("match-editor-title").textContent = title;
-  $("match-search").value = "";
-  $("match-save-status").textContent = "";
+  matchFormError("");
   $("match-saved-message").textContent = "";
-  setMatchAssignTeam("white");
-  renderMatchPlayerPicker();
+  $("paste-list-box").classList.add("hidden");
+  renderMatchForm();
   $("match-form").classList.remove("hidden");
   $("match-form").scrollIntoView({behavior:"smooth",block:"start"});
 }
-$("assign-white").addEventListener("click",()=>setMatchAssignTeam("white"));
-$("assign-black").addEventListener("click",()=>setMatchAssignTeam("black"));
-$("match-search").addEventListener("input",renderMatchPlayerPicker);
 $("quick-match").addEventListener("click",()=>{ showPanel("matches"); $("new-match").click(); });
 $("new-match").addEventListener("click", () => {
   if (!requireAdmin()) return;
   $("match-form").reset();
   $("match-id").value = "";
-  $("match-date").value = today();
+  $("match-date").value = lastSunday();
   $("venue").value = "Brown";
   $("goal-of-match").value = "";
   setMulti("team-a", []);
   setMulti("team-b", []);
   $("scorers").value = "";
-  renderMatchPlayerPicker();
-  renderGoalPlayerPicker();
+  $("match-outcome").value = "";
+  matchOutcomeManual = false;
+  $("carga-more").open = false;
   openMatchEditor("Nuevo partido");
 });
 $("cancel-match").addEventListener("click", () => $("match-form").classList.add("hidden"));
@@ -3244,10 +3250,14 @@ $("match-form").addEventListener("submit", async (event) => {
   if (!requireAdmin()) return;
   const saveButton = $("save-match");
   if (saveButton.disabled) return;
+  if (!$("match-date").value) { matchFormError("Falta la fecha del partido."); return; }
   if (!$("match-id").value && (!readMulti("team-a").length || !readMulti("team-b").length)) {
-    $("match-save-status").textContent = "Seleccioná al menos un jugador de cada equipo.";
+    matchFormError("Falta armar los equipos: sumá al menos un jugador a cada uno.");
     return;
   }
+  if (!$("match-outcome").value) { matchFormError("Falta el resultado: cargá los goles o tocá quién ganó."); return; }
+  const sameDay = state.matches.find((m) => m.date === $("match-date").value && m.id !== $("match-id").value);
+  if (!$("match-id").value && sameDay && !confirm(`Ya hay un partido cargado el ${formatDate(sameDay.date, true)}. ¿Guardar otro ese mismo día?`)) return;
   const id = $("match-id").value || uid("match");
   const score = outcomeToScore($("match-outcome").value);
   const match = {
@@ -3265,45 +3275,48 @@ $("match-form").addEventListener("submit", async (event) => {
     newsText: $("newsText").value.trim(),
     comment: $("comment").value.trim()
   };
-  const goals = teamGoals(match);
-  if (match.scorers.length && match.teamA.length && match.teamB.length && !goals.ok && !confirm("Los goles cargados no coinciden con el resultado elegido. ¿Guardar de todos modos?")) return;
   const previous = state.matches;
   state.matches = state.matches.filter((m) => m.id !== id).concat(match);
   saveButton.disabled = true;
-  $("match-save-status").textContent = "Guardando en la nube…";
+  matchFormError("");
+  saveButton.textContent = "Guardando…";
   let ok = false;
   try { ok = await saveToCloud({quiet:true}); } catch (e) { console.error(e); }
   saveButton.disabled = false;
+  saveButton.textContent = "Guardar partido";
   if (!ok) {
     state.matches = previous;
-    $("match-save-status").textContent = "No se pudo guardar. Los datos siguen en el formulario; intentá nuevamente.";
+    matchFormError("No se pudo guardar. No se perdió nada: probá de nuevo.");
     return;
   }
   $("match-form").classList.add("hidden");
   renderAll();
-  $("match-saved-message").textContent = "Partido guardado en la nube. Tabla, rankings y calendario actualizados.";
+  $("match-saved-message").textContent = "Partido guardado. Ya se actualizaron la tabla, los rankings y el calendario.";
   if (typeof motmAutoOpen === "function") motmAutoOpen(match);
   $("match-saved-message").scrollIntoView({behavior:"smooth",block:"center"});
 });
 
-$("match-player-picker").addEventListener("click", (event) => {
-  const button = event.target.closest("[data-match-player]");
-  if (!button) return;
-  setPlayerTeam(button.dataset.matchPlayer, selectedTeamForPlayer(button.dataset.matchPlayer) === matchAssignTeam ? "" : matchAssignTeam);
-});
-
-$("goal-player-picker").addEventListener("click", (event) => {
-  const step = event.target.closest("[data-goal-step]");
-  if (step) {
-    const counts = scorerCountMap(), id = step.dataset.goalId;
-    counts[id] = Math.max(0,(counts[id]||0)+Number(step.dataset.goalStep));
+$("match-form").addEventListener("click", (event) => {
+  const b = event.target.closest("button");
+  if (!b) return;
+  const d = b.dataset;
+  if (d.cargaTeam !== undefined) setPlayerTeam(d.cargaId, d.cargaTeam);
+  else if (d.goalStep) {
+    const counts = scorerCountMap();
+    counts[d.goalId] = Math.max(0, (counts[d.goalId] || 0) + Number(d.goalStep));
+    matchOutcomeManual = false; // los goles mandan hasta que se toque el resultado
     writeScorersFromCounts(counts);
-    renderGoalPlayerPicker();
-    return;
-  }
-  const button = event.target.closest("[data-goal-player]");
-  if (!button) return;
-  openGoalModal(button.dataset.goalPlayer);
+    renderMatchForm();
+    $("match-form").querySelector(`[data-goal-id="${d.goalId}"][data-goal-step="${d.goalStep}"]`)?.focus();
+  } else if (d.cargaResult) {
+    matchOutcomeManual = true;
+    $("match-outcome").value = d.cargaResult;
+    renderMatchForm();
+  } else if (d.cargaSource === "draft") {
+    const teams = draftTeams(draft.row);
+    setMatchTeams(teams.A, teams.B);
+  } else if (d.cargaSource === "sorteo") setMatchTeams(pendingDraw.teamA, pendingDraw.teamB);
+  else if (d.cargaSource === "lista") $("paste-list-box").classList.toggle("hidden");
 });
 
 $("match-list").addEventListener("click", (event) => {
@@ -3311,19 +3324,6 @@ $("match-list").addEventListener("click", (event) => {
   if (!card) return;
   const match = state.matches.find((item) => item.id === card.dataset.openMatch);
   if (match) openMatchModal(match);
-});
-
-$("goal-close").addEventListener("click", closeGoalModal);
-$("goal-modal").addEventListener("click", (event) => {
-  if (event.target.id === "goal-modal") closeGoalModal();
-});
-$("goal-save").addEventListener("click", () => saveGoalCount($("goal-count").value));
-$("goal-remove").addEventListener("click", () => saveGoalCount(0));
-$("goal-minus").addEventListener("click", () => {
-  $("goal-count").value = Math.max(0, Number($("goal-count").value) - 1);
-});
-$("goal-plus").addEventListener("click", () => {
-  $("goal-count").value = Math.min(30, Number($("goal-count").value) + 1);
 });
 
 $("generate-teams").addEventListener("click", generateTeams);
@@ -3397,10 +3397,7 @@ $("save-draw").addEventListener("click", () => {
   if (!pendingDraw) return;
   showPanel("matches");
   $("new-match").click();
-  setMulti("team-a", pendingDraw.teamA);
-  setMulti("team-b", pendingDraw.teamB);
-  renderMatchPlayerPicker();
-  renderGoalPlayerPicker();
+  setMatchTeams(pendingDraw.teamA, pendingDraw.teamB);
 });
 
 $("restore-roster").addEventListener("click", () => {
@@ -3544,10 +3541,6 @@ function bindIfExists(id, event, handler) {
   if (el) el.addEventListener(event, handler);
 }
 
-bindIfExists("paste-list-toggle", "click", () => {
-  const box = document.getElementById("paste-list-box");
-  if (box) box.classList.toggle("hidden");
-});
 bindIfExists("paste-list-apply", "click", processPastedList);
 bindIfExists("paste-list-clear", "click", () => {
   state.players.forEach((p) => setPlayerTeam(p.id, ""));

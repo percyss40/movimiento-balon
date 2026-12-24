@@ -8,7 +8,7 @@
     <meta name="theme-color" content="#f1f2ee">
     <link rel="icon" href="assets/logo/movimiento-balon.png">
     <link rel="preload" href="fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="styles.css?v=10">
+    <link rel="stylesheet" href="styles.css?v=11">
   </head>
   <body>
     <a class="skip-link" href="#main">Ir al contenido</a>
@@ -193,61 +193,55 @@
           <h2 id="matches-title">Partidos</h2>
           <button class="btn" id="new-match" type="button" data-admin-only>Cargar partido</button>
         </div>
-        <form id="match-form" class="form-grid hidden" data-admin-only>
+        <form id="match-form" class="carga hidden" data-admin-only novalidate>
           <input type="hidden" id="match-id">
-          <h3 class="wide" id="match-editor-title">Nuevo partido</h3>
-          <label>Fecha<input id="match-date" type="date" required></label>
-          <label>Cancha o sede<input id="venue" placeholder="Ej: Brown"></label>
-          <select id="team-a" class="hidden" multiple></select>
-          <select id="team-b" class="hidden" multiple></select>
-          <div class="match-builder wide">
-            <div class="builder-head">
-              <h3>Equipos</h3>
-              <p class="muted">Elegí un equipo y tocá los jugadores que participaron.</p>
-            </div>
-            <div class="paste-list-area">
-              <button class="paste-list-toggle btn btn-line small" type="button" id="paste-list-toggle">Pegar lista de jugadores</button>
-              <div id="paste-list-box" class="paste-box hidden">
-                <p class="muted">Pegá la lista con "Equipo blanco" y "Equipo negro" como encabezados y un nombre por línea.</p>
-                <textarea id="paste-list-input" rows="8" placeholder="Equipo blanco&#10;Tomi&#10;Chino&#10;Lolo&#10;&#10;Equipo negro&#10;Javi&#10;Carde&#10;Nacho"></textarea>
-                <div class="form-actions">
-                  <button class="btn" type="button" id="paste-list-apply">Detectar jugadores</button>
-                  <button class="btn btn-line" type="button" id="paste-list-clear">Limpiar selección</button>
-                </div>
+          <select id="team-a" class="hidden" multiple aria-hidden="true" tabindex="-1"></select>
+          <select id="team-b" class="hidden" multiple aria-hidden="true" tabindex="-1"></select>
+          <textarea id="scorers" class="hidden" aria-hidden="true" tabindex="-1"></textarea>
+          <select id="match-outcome" class="hidden" aria-hidden="true" tabindex="-1">
+            <option value=""></option><option value="A">Blanco</option><option value="B">Negro</option><option value="draw">Empate</option>
+          </select>
+
+          <div class="carga-head">
+            <h3 id="match-editor-title">Nuevo partido</h3>
+            <label>Fecha<input id="match-date" type="date" required></label>
+          </div>
+
+          <div class="carga-step">
+            <h4>1. Quiénes jugaron</h4>
+            <div class="admin-actions" id="carga-sources"></div>
+            <div id="paste-list-box" class="paste-box hidden">
+              <p class="muted">Pegá la lista de WhatsApp con "Equipo blanco" y "Equipo negro" como títulos y un nombre por línea.</p>
+              <textarea id="paste-list-input" rows="8" placeholder="Equipo blanco&#10;Tomi&#10;Chino&#10;&#10;Equipo negro&#10;Javi&#10;Nacho"></textarea>
+              <div class="form-actions">
+                <button class="btn small" type="button" id="paste-list-apply">Armar equipos</button>
+                <button class="btn btn-line small" type="button" id="paste-list-clear">Vaciar equipos</button>
               </div>
             </div>
-            <div class="form-actions" style="margin: 12px 0" role="group" aria-label="Equipo a asignar">
-              <button class="btn small" id="assign-white" type="button" aria-pressed="true">Asignar a Blanco</button>
-              <button class="btn btn-line small" id="assign-black" type="button" aria-pressed="false">Asignar a Negro</button>
-            </div>
-            <label>Buscar jugador<input type="search" id="match-search" placeholder="Nombre o apodo"></label>
-            <p class="hint" id="team-counts" aria-live="polite"></p>
-            <div id="match-player-picker" class="match-player-picker"></div>
+            <div id="carga-free"></div>
           </div>
-          <label>Resultado
-            <select id="match-outcome" required>
-              <option value="" disabled selected>Elegí el resultado</option>
-              <option value="A">Ganó Equipo Blanco</option>
-              <option value="B">Ganó Equipo Negro</option>
-              <option value="draw">Empate</option>
-            </select>
-          </label>
-          <textarea id="scorers" class="hidden" rows="4"></textarea>
-          <div class="goals-builder wide">
-            <div class="builder-head">
-              <h3>Goleadores</h3>
-              <p class="muted">Sumá o restá goles con los botones. Tocá el nombre para cargar una cantidad.</p>
-            </div>
-            <p id="match-goal-total" class="hint" aria-live="polite"></p>
-            <div id="goal-player-picker" class="goal-player-picker"></div>
+
+          <div class="carga-step">
+            <h4>2. Goles y resultado</h4>
+            <p class="hint">Tocá + por cada gol. El resultado sale solo. Si no sabés quién los hizo, tocá directamente quién ganó.</p>
+            <div id="carga-teams" class="carga-teams"></div>
+            <div id="carga-result" class="carga-result" role="group" aria-label="Resultado"></div>
           </div>
-          <label>MVP<select id="mvp"></select></label>
-          <label>Gol del partido<select id="goal-of-match"></select></label>
-          <label class="wide">Texto para la noticia<textarea id="newsText" rows="3" placeholder="Ej: Noche perfecta de Perez Lezcano, que dominó el mediocampo de principio a fin..."></textarea></label>
-          <label class="wide">Comentario<textarea id="comment" rows="3" placeholder="Partido trabado, figura, jugadas clave..."></textarea></label>
+
+          <details class="carga-step carga-more" id="carga-more">
+            <summary>Más datos (opcional)</summary>
+            <div class="form-grid">
+              <label>Cancha<input id="venue" placeholder="Ej: Brown"></label>
+              <label>Figura (si no la vota el grupo)<select id="mvp"></select></label>
+              <label>Gol del partido<select id="goal-of-match"></select></label>
+              <label class="wide">Comentario<textarea id="comment" rows="2" placeholder="Partido trabado, jugadas clave..."></textarea></label>
+              <label class="wide">Texto para la noticia<textarea id="newsText" rows="3"></textarea></label>
+            </div>
+          </details>
+
+          <p class="vote-msg error hidden" id="match-save-status" role="status"></p>
           <div class="form-actions">
             <button class="btn" type="submit" id="save-match">Guardar partido</button>
-            <p class="hint" id="match-save-status" role="status"></p>
             <button class="btn btn-line" type="button" id="cancel-match">Cancelar</button>
           </div>
         </form>
@@ -427,27 +421,6 @@
       </div>
     </div>
 
-    <div id="goal-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="goal-title">
-      <div class="modal-card login-card">
-        <button class="modal-close" id="goal-close" type="button" aria-label="Cerrar">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
-        </button>
-        <h2 id="goal-title">Cargar goles</h2>
-        <p id="goal-player-name" class="muted"></p>
-        <input id="goal-player-id" type="hidden">
-        <label for="goal-count">Cantidad de goles</label>
-        <div class="goal-stepper">
-          <button class="btn btn-line" id="goal-minus" type="button" aria-label="Restar gol">−</button>
-          <input id="goal-count" type="number" min="0" max="30" value="0">
-          <button class="btn" id="goal-plus" type="button" aria-label="Sumar gol">+</button>
-        </div>
-        <div class="form-actions">
-          <button class="btn" id="goal-save" type="button">Guardar goles</button>
-          <button class="btn btn-line" id="goal-remove" type="button">Dejar en 0</button>
-        </div>
-      </div>
-    </div>
-
     <div id="paste-resolver-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="paste-resolver-title">
       <div class="modal-card paste-resolver-card">
         <button class="modal-close" id="paste-resolver-close" type="button" aria-label="Cerrar">
@@ -476,11 +449,13 @@
     <input class="hidden" id="gallery-upload-file" type="file" accept="image/*" multiple>
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="app.js?v=12"></script>
+    <script src="app.js?v=13"></script>
     <script src="votacion.js?v=13"></script>
-    <script src="mvp.js?v=2"></script>
-    <script src="cancha.js?v=1"></script>
-    <script src="draft.js?v=4"></script>
+    <script src="mvp.js?v=3"></script>
+    <script src="cancha.js?v=2"></script>
+    <script src="draft-avisos.js?v=1"></script>
+    <script src="draft-imagen.js?v=1"></script>
+    <script src="draft.js?v=5"></script>
     <script src="prueba.js?v=2"></script>
   </body>
 </html>
