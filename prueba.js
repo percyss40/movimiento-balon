@@ -18,7 +18,7 @@ function pruebaTokens() {
 
 async function pruebaLoadCodes() {
   prueba.codes = [];
-  if (isAdmin() && motm.win) {
+  if (isAdmin() && (motm.win || cartas.win)) {
     try { prueba.codes = (await voteRpc("mb_test_codes", {})).map((r) => ({ id: r.r_player_id, code: r.r_code })); } catch (e) { console.error(e); }
   }
 }
@@ -47,7 +47,15 @@ function renderPrueba() {
         </div>
       </section>
       <section>
-        <h3>3. Terminar</h3>
+        <h3>3. Cartas especiales</h3>
+        <div class="admin-actions">
+          ${btn("cartas", cartas.demo ? "Sacar las de ejemplo" : "Repartir cartas de ejemplo", false, false)}
+          ${btn("mes", cartas.win ? "Abrir otra del mes" : "Abrir votación del mes")}
+          ${cartasAbierta() ? btn("mesvotos", "Que voten todos") + btn("mescierre", "Cerrar la del mes") : ""}
+        </div>
+      </section>
+      <section>
+        <h3>4. Terminar</h3>
         <div class="admin-actions">${btn("clear", "Borrar la prueba")}</div>
       </section>
     </div>
@@ -113,12 +121,38 @@ const pruebaActions = {
     return `Votaron ${n}.`;
   },
   async close() { await voteRpc("mb_test_motm_close", {}); await motmLoad(); showPanel("mvp"); return "Votación cerrada."; },
+  async cartas() {
+    if (cartas.demo) { cartas.demo = null; cartasRefresh(); return "Cartas de ejemplo sacadas."; }
+    const tipos = Object.keys(CARTAS), ids = [...new Set([...(draft.row ? [draft.row.captain_a, draft.row.captain_b, ...draft.row.pool] : []), ...pruebaPlayers(14)])].filter((id) => !isGuest(id));
+    cartas.demo = Object.fromEntries(tipos.map((t, i) => [ids[i], t]));
+    cartasRefresh(); showPanel("especiales");
+    return "Repartidas. También se ven en el Plantel, en el draft y en las imágenes.";
+  },
+  async mes() {
+    const ids = pruebaPlayers(14);
+    await voteRpc("mb_test_mes_open", { p_players: ids, p_capitanes: ids.slice(0, 4) });
+    cartas.demo = null; cartas.session = null; cartas.msg = { text: "", tone: "" };
+    await cartasLoad(); showPanel("especiales");
+    return "Votación del mes abierta. Entrá con un código de prueba o hacé que voten todos.";
+  },
+  async mesvotos() {
+    const w = cartas.win, azar = (l, yo) => { const x = l.filter((id) => id !== yo); return x[Math.floor(Math.random() * Math.min(3, x.length))]; };
+    let n = 0;
+    for (const c of prueba.codes.filter((x) => w.jugadores.includes(x.id))) {
+      await voteRpc("mb_mes_vote", { p_code: c.code, p_mes: w.mes, p_votes: { mes: azar(w.jugadores, c.id), muralla: azar(w.jugadores.slice(3), c.id), capitan: azar(w.capitanes, c.id), baja: w.jugadores[7] === c.id ? "" : w.jugadores[7] } });
+      n++;
+    }
+    await cartasLoad();
+    return `Votaron ${n}.`;
+  },
+  async mescierre() { await voteRpc("mb_test_mes_close", {}); await cartasLoad(); showPanel("especiales"); return "Votación del mes cerrada. Los ganadores ya tienen su carta."; },
   async clear() {
     await voteRpc("mb_test_clear", {});
+    cartas.demo = null; cartas.session = null; cartas.msg = { text: "", tone: "" };
     draft.row = null; draft.links = null; draft.team = null; draft.token = null; draftRouteId = null; draft.creating = false;
     motm.session = null; motm.selected = null; motmSetMsg("");
-    partido.later = {}; partidoClose();
-    await draftLoad(); await motmLoad(); await partidoLoad();
+    partido.later = {}; partido.rows = []; partidoClose();
+    await draftLoad(); await motmLoad(); await partidoLoad(); await cartasLoad();
     return "Prueba borrada.";
   }
 };

@@ -170,7 +170,7 @@ window.addEventListener("hashchange", draftHandleHash);
 function draftMiniRow(id, isCaptain) {
   const p = byId(id);
   if (!p) return "";
-  return `<li class="draft-pick${draftJustPicked(id) ? " just-picked" : ""}">${playerAvatar(p)}<span class="draft-pick-name">${p.nickname}${isCaptain ? " <small>(C)</small>" : ""}</span><span class="draft-pick-media">${rating(p)}</span></li>`;
+  return `<li class="draft-pick${draftJustPicked(id) ? " just-picked" : ""}">${playerAvatar(p)}<span class="draft-pick-name">${p.nickname}${isCaptain ? " <small>(C)</small>" : ""}</span><span class="draft-pick-media">${mediaCarta(p)}</span></li>`;
 }
 
 function draftSequence(row) {
@@ -212,7 +212,7 @@ function renderDraftCreate() {
         <div id="draft-paste-result"></div>
       </div>
       <div class="check-grid" id="draft-pool">
-        ${sorted.map((p) => `<label class="check-tile"><input type="checkbox" value="${p.id}"><span class="check-name">${p.nickname}</span><span class="check-meta">${rating(p)}</span></label>`).join("")}
+        ${sorted.map((p) => `<label class="check-tile"><input type="checkbox" value="${p.id}"><span class="check-name">${p.nickname}</span><span class="check-meta">${mediaCarta(p)}</span></label>`).join("")}
         ${guestPlayers.map((p) => `<label class="check-tile"><input type="checkbox" value="${p.id}"><span class="check-name">${p.nickname}</span><span class="check-meta">no es del plantel</span></label>`).join("")}
       </div>
       <p class="hint">Con 12 jugadores más los 2 capitanes, el orden queda 1-2-2-2-2-2-1. Al crear el draft se cancela el que estuviera en curso.</p>
@@ -286,7 +286,7 @@ function renderDraft() {
 
   const team = (t) => {
     const ids = teams[t];
-    const media = ids.length ? avg(ids.map(byId).filter(Boolean).map(rating)) : 0;
+    const media = ids.length ? avg(ids.map(byId).filter(Boolean).map(mediaCarta)) : 0;
     return `
       <section class="pechera pechera-${t === "A" ? "blanca" : "negra"} draft-team${cur?.team === t ? " on-turn" : ""}">
         <div class="pechera-head"><span class="pechera-name">${draftTeamName(t)}</span><span class="draft-team-media" title="Media del equipo">${media}</span></div>
@@ -295,12 +295,12 @@ function renderDraft() {
   };
 
   const available = row.pool.filter((id) => !row.picks.includes(id)).map(byId).filter(Boolean)
-    .sort((a, b) => rating(b) - rating(a) || a.nickname.localeCompare(b.nickname, "es"));
+    .sort((a, b) => mediaCarta(b) - mediaCarta(a) || a.nickname.localeCompare(b.nickname, "es"));
   const pool = row.status === "picking" ? `
     <h3 class="draft-subtitle">Disponibles <span class="muted">(${available.length})</span></h3>
     <div class="motm-cards draft-pool${canchaOn() ? " draggable" : ""}"${mine ? ' role="radiogroup" aria-label="Jugadores disponibles"' : ""}>
       ${available.map((p) => `
-        <div class="motm-slot${draft.selected === p.id ? " selected" : ""}${mine ? " pickable" : ""}"${mine ? ` role="radio" tabindex="0" aria-checked="${draft.selected === p.id}" data-draft-pick="${p.id}" aria-label="${p.nickname}, media ${rating(p)}"` : ""}>
+        <div class="motm-slot${draft.selected === p.id ? " selected" : ""}${mine ? " pickable" : ""}"${mine ? ` role="radio" tabindex="0" aria-checked="${draft.selected === p.id}" data-draft-pick="${p.id}" aria-label="${p.nickname}, media ${mediaCarta(p)}"` : ""}>
           ${fifaCard(p, { interactive: false })}
         </div>`).join("")}
     </div>` : "";

@@ -684,6 +684,11 @@ function rating(player) {
   return avg([player.pace, player.shooting, player.passing, player.dribbling, player.defense, player.physical]);
 }
 
+// Media con la carta especial que tenga puesta (cartas.js). rating() sigue siendo la base.
+function mediaCarta(player) {
+  return Math.min(99, rating(player) + (typeof cartaSuma === "function" ? cartaSuma(player.id) : 0));
+}
+
 function playerStats(matches = state.matches) {
   const stats = Object.fromEntries(state.players.map((p) => [p.id, {
     played: 0, wins: 0, draws: 0, losses: 0, goals: 0, mvp: 0, golDelPartido: 0, points: 0,
@@ -978,6 +983,7 @@ function renderAll() {
   renderHallOfFame();
   if (typeof renderVotacion === "function") renderVotacion();
   if (typeof renderMotm === "function") renderMotm();
+  if (typeof renderCartas === "function") renderCartas();
   if (typeof renderDraft === "function") { renderDraft(); renderPartido(); }
   updateAdminVisibility();
 }
@@ -1120,6 +1126,7 @@ function renderHomeLast() {
         ${team("B", "Negro", last.teamB)}
       </div>
       ${typeof motmHomeCta === "function" ? motmHomeCta(last) : ""}
+      ${typeof cartasUltimaFecha === "function" ? cartasUltimaFecha(last) : ""}
       ${mvp ? `<p class="last-match-mvp">Figura: <strong>${mvp.nickname}</strong>${last.goalOfMatch && byId(last.goalOfMatch) ? `. Gol de la fecha: <strong>${byId(last.goalOfMatch).nickname}</strong>` : ""}</p>` : ""}
     </article>`;
 }
@@ -1270,29 +1277,35 @@ function cardName(p) {
   return words.length > 1 ? words.slice(0, -1).join(" ") : name;
 }
 
-function fifaCard(p, { interactive = true } = {}) {
+function fifaCard(p, { interactive = true, carta = "" } = {}) {
+  // carta: "" usa la que tenga puesta, "base" ninguna, o el tipo que se pida (heroe, if, mes...).
+  const tipo = carta === "base" || typeof cartaActiva !== "function" ? "" : carta || cartaActiva(p.id)?.tipo || "";
+  const suma = tipo ? CARTAS[tipo].suma : 0;
+  const plus = (v) => Math.min(99, Number(v) + suma);
   const positions = playerPositions(p);
   const pos = p.guest ? "INV" : positionShort[positions[0]] || "JUG";
   const isKeeper = positions[0] === "goalkeeper" || p.position === "Arquero";
   const stats = isKeeper
     ? [["EST", p.pace], ["REF", p.shooting], ["SAQ", p.passing], ["MAN", p.dribbling], ["POS", p.defense], ["ACH", p.physical]]
     : [["RIT", p.pace], ["TIR", p.shooting], ["PAS", p.passing], ["REG", p.dribbling], ["DEF", p.defense], ["FIS", p.physical]];
-  const attrs = interactive ? `data-open-player="${p.id}" tabindex="0" role="button" aria-label="${p.nickname}, media ${rating(p)}, ${playerPositionSummary(p)}. Ver ficha"` : "";
+  const attrs = interactive ? `data-open-player="${p.id}" tabindex="0" role="button" aria-label="${p.nickname}, media ${plus(rating(p))}, ${playerPositionSummary(p)}${tipo ? `, carta ${CARTAS[tipo].nombre}` : ""}. Ver ficha"` : "";
   return `
-    <article class="fut ${cardVisualClass(p)}" ${attrs}>
+    <article class="fut ${cardVisualClass(p)}${tipo ? ` especial carta-${tipo}" style="${cartaEstilo(tipo)}` : ""}" ${attrs}>
+      ${tipo ? cartaFondo(tipo) : ""}
       <div class="fut-top">
-        <span class="fut-rating">${rating(p)}</span>
+        <span class="fut-rating">${plus(rating(p))}</span>
         <span class="fut-pos">${pos}</span>
-        <img class="fut-badge" src="assets/logo/movimiento-balon.webp" alt="" loading="lazy">
+        ${tipo ? `<span class="fut-suma">${cartaTexto(suma)}</span>` : `<img class="fut-badge" src="assets/logo/movimiento-balon.webp" alt="" loading="lazy">`}
       </div>
       <div class="fut-photo">${p.photo ? `<img ${imgAttrs(p.photo)} alt="" loading="lazy" style="object-position:${p.photoFocus || "center 22%"}">` : `<span>${initials(p.nickname)}</span>`}</div>
       <h3 class="fut-name">${cardName(p)}</h3>
-      <dl class="fut-stats">${stats.map(([k, v]) => `<div><dd>${v}</dd><dt>${k}</dt></div>`).join("")}</dl>
+      <dl class="fut-stats">${stats.map(([k, v]) => `<div><dd>${plus(v)}</dd><dt>${k}</dt></div>`).join("")}</dl>
+      ${tipo ? cartaFrente(tipo) : ""}
     </article>`;
 }
 
 function renderPlayers() {
-  const sorted = state.players.slice().sort((a, b) => rating(b) - rating(a) || a.nickname.localeCompare(b.nickname));
+  const sorted = state.players.slice().sort((a, b) => mediaCarta(b) - mediaCarta(a) || a.nickname.localeCompare(b.nickname));
   $("player-cards").innerHTML = sorted.map((p) => `
     <div class="fut-slot">
       ${fifaCard(p)}
@@ -1622,7 +1635,7 @@ function streakScore(streak) {
 
 function renderDraw() {
   $("confirmed-list").innerHTML = state.players.map((p) => `
-    <label class="check-tile"><input type="checkbox" value="${p.id}"><span class="check-name">${p.nickname}</span><span class="check-meta">${rating(p)}, ${playerPositionSummary(p)}</span></label>
+    <label class="check-tile"><input type="checkbox" value="${p.id}"><span class="check-name">${p.nickname}</span><span class="check-meta">${mediaCarta(p)}, ${playerPositionSummary(p)}</span></label>
   `).join("") || empty("Primero carga jugadores.");
   updateDrawCounter();
 }
@@ -1853,7 +1866,7 @@ function splitScore(teamA, teamB, stats, keeperTotal) {
 }
 
 function adjustedTeamMedia(team, keeperTotal) {
-  const media = team.length ? avg(team.map(rating)) : 0;
+  const media = team.length ? avg(team.map(mediaCarta)) : 0;
   const oneKeeperBonus = keeperTotal === 1 && keeperCount(team) === 1 ? 2 : 0;
   return media + oneKeeperBonus;
 }
@@ -1872,7 +1885,7 @@ const drawRatingOffsets = {
 };
 
 function drawRating(player) {
-  return rating(player) + (drawRatingOffsets[player.id] || 0);
+  return mediaCarta(player) + (drawRatingOffsets[player.id] || 0);
 }
 
 function adjustedTeamDrawMedia(team, keeperTotal) {
@@ -2124,7 +2137,7 @@ function playerDetail(player) {
         <div>
           <h2 id="modal-title">${player.nickname}</h2>
           <div class="player-profile-meta">
-            <span class="profile-rating">${rating(player)}</span>
+            <span class="profile-rating">${mediaCarta(player)}</span>
             <span>${playerPositionSummary(player)}</span>
             <span>${player.foot}</span>
             <label class="profile-season-filter">Stats
@@ -2137,6 +2150,7 @@ function playerDetail(player) {
           <button class="btn btn-line small" type="button" data-edit-player-modal="${player.id}" data-admin-only>Editar jugador</button>
         </div>
       </div>
+      ${typeof cartasColeccion === "function" ? cartasColeccion(player) : ""}
       ${radarChart(player)}
       <div class="player-profile-stats">
         <article><span>Goles</span><strong>${stats.goals}</strong></article>
@@ -3021,14 +3035,14 @@ window.deleteMatch = (id) => {
 // ===== Navegación: 6 secciones, algunas con subsecciones =====
 const viewGroups = {
   inicio: ["dashboard"],
-  plantel: ["players", "votacion"],
+  plantel: ["players", "especiales", "votacion"],
   fechas: ["matches", "mvp", "calendar", "awards"],
   numeros: ["tabla", "rankings", "pairs", "rivalries", "leyendas"],
   sorteo: ["draw", "draft"],
   fotos: ["gallery"]
 };
 const panelLabels = {
-  players: "Cartas", votacion: "Votación de medias",
+  players: "Plantel", especiales: "Cartas especiales", votacion: "Votación de medias",
   matches: "Partidos", mvp: "MVP", draw: "Sorteo", draft: "Draft", calendar: "Calendario", awards: "Figuras",
   tabla: "Tabla", rankings: "Rankings", pairs: "Duplas", rivalries: "Rivalidades", leyendas: "Salón de la fama"
 };
