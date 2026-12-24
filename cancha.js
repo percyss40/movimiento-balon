@@ -91,7 +91,7 @@ function canchaToggle() {
 function canchaCard(id, editable) {
   const p = byId(id);
   if (!p) return "";
-  return `<div class="cancha-card${editable ? " movable" : ""}${cancha.held === id ? " held" : ""}"${editable ? ` data-cancha-player="${id}" tabindex="0" role="button" aria-label="Mover a ${p.nickname}"` : ""}>${fifaCard(p, { interactive: false })}<span class="cancha-name">${cardName(p)}</span></div>`;
+  return `<div class="cancha-card${draftJustPicked(id) ? " just-picked" : ""}${editable ? " movable" : ""}${cancha.held === id ? " held" : ""}"${editable ? ` data-cancha-player="${id}" tabindex="0" role="button" aria-label="Mover a ${p.nickname}"` : ""}>${fifaCard(p, { interactive: false })}<span class="cancha-name">${cardName(p)}</span></div>`;
 }
 
 function renderCancha() {
