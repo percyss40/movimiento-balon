@@ -7,29 +7,54 @@
 //           de la imagen: lo que sea transparente no se ve.
 //   frente  (opcional) mismo tamaño, con transparencia, va sobre la foto.
 //   texto   color de la media, el nombre y los atributos.
-//   placa   color del número dentro de la plaquita "+2" (la plaquita usa "texto").
 //   foto    (opcional) [izquierda, arriba, ancho, alto] en % de la carta.
 // =====================================================================
 const CARTAS = {
-  heroe:   { nombre: "Héroe del partido", corto: "Héroe", suma: 2, como: "Al votar el MVP, 8 jugadores o más marcan que la merece. Ser MVP solo no alcanza.",
-             arte: { fondo: "assets/cartas/heroe.svg", texto: "#000", placa: "#fff" } },
-  if:      { nombre: "IF", corto: "IF", suma: 1, como: "MVP en 2 partidos seguidos, más de 4 goles entre 2 partidos seguidos, 3 victorias seguidas o 4 victorias en los últimos 5 que jugó.",
-             arte: { fondo: "assets/cartas/2027/if.png", frente: "assets/cartas/2027/if-frente.png", texto: "#f6f4ed", placa: "#17181b" } },
-  sif:     { nombre: "SIF", corto: "SIF", suma: 2, como: "Tenía un IF y en el partido siguiente vuelve a cumplir una de esas condiciones.",
-             arte: { fondo: "assets/cartas/2027/sif.png", frente: "assets/cartas/2027/sif-frente.png", texto: "#ffdb85", placa: "#141415" } },
-  tif:     { nombre: "TIF", corto: "TIF", suma: 3, como: "Cumple por tercera vez seguida. Es el tope.",
-             arte: { fondo: "assets/cartas/2027/tif.png", frente: "assets/cartas/2027/tif-frente.png", texto: "#ffda82", placa: "#062018" } },
-  mes:     { nombre: "Jugador del mes", corto: "Jugador del mes", suma: 2, mensual: true, como: "El más votado del mes.",
-             arte: { fondo: "assets/cartas/mes.svg", texto: "#fff", placa: "#1737d4", foto: [29, 10, 55, 48] } },
-  muralla: { nombre: "Muralla del mes", corto: "Muralla", suma: 2, mensual: true, como: "El arquero o defensor más votado del mes.",
-             arte: { fondo: "assets/cartas/muralla.svg", texto: "#fff", placa: "#17302c" } },
-  capitan: { nombre: "Capitán del mes", corto: "Capitán", suma: 1, mensual: true, como: "El capitán de draft más votado del mes.",
-             arte: { fondo: "assets/cartas/capitan.svg", frente: "assets/cartas/capitan-frente.svg", texto: "#06243a", placa: "#9ad8f7" } },
-  baja:    { nombre: "En baja", corto: "En baja", suma: -1, mensual: true, como: "Voto secreto. Hace falta que coincida al menos la mitad de los que votaron, y no menos de 3.",
-             arte: { fondo: "assets/cartas/baja.svg", frente: "assets/cartas/baja-frente.svg", texto: "#12181a", placa: "#b9c0c1" } }
+  if:      { nombre: "IF", corto: "IF", como: "Dos MVP seguidos, más de 4 goles en 2 partidos con al menos uno en el último, 3 triunfos seguidos o una victoria que completa 4 en 5.",
+             arte: { fondo: "assets/cartas/2027/if.png", frente: "assets/cartas/2027/if-frente.png", texto: "#f6f4ed" } },
+  sif:     { nombre: "SIF", corto: "SIF", como: "Después de ganar una IF, vuelve a cumplir una de esas condiciones en su siguiente partido.",
+             arte: { fondo: "assets/cartas/2027/sif.png", frente: "assets/cartas/2027/sif-frente.png", texto: "#ffdb85" } },
+  tif:     { nombre: "TIF", corto: "TIF", como: "Cumple por tercera vez seguida. Si sigue cumpliendo, gana otra TIF.",
+             arte: { fondo: "assets/cartas/2027/tif.png", frente: "assets/cartas/2027/tif-frente.png", texto: "#ffda82" } },
+  heroe:   { nombre: "Héroe del partido", corto: "Héroe", como: "Al votar el MVP, 8 jugadores o más marcan que la merece. Ser MVP solo no alcanza.",
+             arte: { fondo: "assets/cartas/2027/heroe.png", texto: "#fff2e3" } },
+  goleador:{ nombre: "Goleador nato", corto: "Goleador nato", como: "Un jugador de campo marca 6 goles o más en un partido.",
+             arte: { fondo: "assets/cartas/2027/goleador.png", texto: "#161a23" } },
+  racha:   { nombre: "En racha", corto: "En racha", como: "Los jugadores de campo suman al menos 4 goles en sus últimos 4 partidos. Los arqueros ganan al menos 4 de los últimos 5. Se entrega una vez por racha.",
+             arte: { fondo: "assets/cartas/2027/racha.png", texto: "#fff1df" } },
+  mes:     { nombre: "Jugador del mes", corto: "Jugador del mes", mensual: true, como: "El jugador de campo más votado del mes.",
+             arte: { fondo: "assets/cartas/2027/mes.png", texto: "#ffdf92" } },
+  capitan: { nombre: "Capitán del mes", corto: "Capitán del mes", mensual: true, como: "El capitán de draft más votado del mes.",
+             arte: { fondo: "assets/cartas/2027/capitan.png", frente: "assets/cartas/2027/capitan-frente.png", texto: "#082341" } },
+  baja:    { nombre: "En baja", corto: "En baja", mensual: true, como: "Resta 1 a la media base mientras esté activa. En la votación secreta tienen que coincidir al menos 3 y la mitad o más de quienes votaron.",
+             arte: { fondo: "assets/cartas/2027/baja.png", texto: "#15202c" } }
 };
+const CARTAS_INICIO = "2027-01";
 const CARTAS_IF = ["if", "sif", "tif"];
-const CARTAS_MES = ["mes", "muralla", "capitan", "baja"];
+const CARTAS_MES = Object.keys(CARTAS).filter((tipo) => CARTAS[tipo].mensual);
+const CARTAS_ARQ = new Set([...CARTAS_IF, "heroe", "racha", "capitan", "baja"]);
+
+function cartaArquero(p) {
+  return voteIsKeeper(p) || playerPositions(p)[0] === "goalkeeper" || p.position === "Arquero";
+}
+
+function cartaPermitida(p, tipo) {
+  return !!p && Object.hasOwn(CARTAS, tipo) && (!cartaArquero(p) || CARTAS_ARQ.has(tipo));
+}
+
+function cartaMejora(media) {
+  return Math.min(99, media + (media < 75 ? 3 : media < 84 ? 2 : 1));
+}
+
+// El catálogo simula la cadena IF → SIF → TIF desde la base, sin otorgar premios.
+function cartaEjemplo(p, tipo) {
+  if (!cartaPermitida(p, tipo)) return null;
+  const base = Number(rating(p));
+  let media = base;
+  for (let i = 0; i <= Math.max(0, CARTAS_IF.indexOf(tipo)); i++) media = cartaMejora(media);
+  if (tipo === "baja") media = base - 1;
+  return { tipo, media, suma: media - base, motivos: ["Carta de ejemplo"] };
+}
 
 const cartas = {
   mes: [],              // ganadores mensuales: { mes, tipo, id, desde }
@@ -66,32 +91,83 @@ let cartasCache = null;
 function cartasHistorial() {
   if (cartasCache) return cartasCache;
   const porJugador = {}, jugados = {};
-  state.matches.map((m, i) => [m, i]).sort((a, b) => a[0].date.localeCompare(b[0].date) || a[1] - b[1]).forEach(([m]) => {
+  function ficha(id) {
+    return porJugador[id] ||= { ganadas: [], ultimo: null, mejor: Number(rating(byId(id))) };
+  }
+  const partidos = state.matches.slice().sort((a, b) => a.date.localeCompare(b.date));
+  for (const m of partidos) {
     const temporada = m.date.slice(0, 4), mvp = cartasMvp(m);
     const lado = m.scoreA > m.scoreB ? "A" : m.scoreB > m.scoreA ? "B" : "";
-    [["A", m.teamA], ["B", m.teamB]].forEach(([t, ids]) => ids.forEach((id) => {
-      if (isGuest(id)) return;
-      const lista = (jugados[`${temporada}:${id}`] ||= []);
-      const x = { gano: lado === t, mvp: mvp === id, goles: m.scorers.filter((s) => s === id).length, nivel: 0 };
-      const nivelAnterior = lista.at(-1)?.nivel || 0;
-      lista.push(x);
-      const h = (porJugador[id] ||= { ganadas: [], ultimo: null });
-      h.ultimo = m;
-      if (motm.heroes.some((c) => c.matchId === m.id && c.id === id)) h.ganadas.push({ tipo: "heroe", fecha: m.date, matchId: m.id, motivos: ["La votaron 8 o más"] });
-      const motivos = cartasMotivos(lista);
-      if (motivos.length) {
-        x.nivel = Math.min(3, nivelAnterior + 1);
-        h.ganadas.push({ tipo: CARTAS_IF[x.nivel - 1], fecha: m.date, matchId: m.id, motivos });
+    for (const [t, ids] of [["A", m.teamA], ["B", m.teamB]]) {
+      for (const id of new Set(ids)) {
+        const p = byId(id);
+        if (!p || isGuest(id)) continue;
+        const h = ficha(id);
+        h.ultimo = m;
+        const lista = (jugados[`${temporada}:${id}`] ||= []);
+        const ant = lista.at(-1);
+        const x = { gano: lado === t, mvp: mvp === id, goles: m.scorers.filter((s) => s === id).length, nivel: 0 };
+        lista.push(x);
+        function ganar(tipo, motivos) {
+          if (cartaPermitida(p, tipo)) h.ganadas.push({ tipo, fecha: m.date, matchId: m.id, motivos });
+        }
+        const motivos = cartasMotivos(lista);
+        if (motivos.length) {
+          x.nivel = Math.min(3, (ant?.nivel || 0) + 1);
+          ganar(CARTAS_IF[x.nivel - 1], motivos);
+        }
+        if (m.date >= CARTAS_INICIO) {
+          const arq = cartaArquero(p), n = arq ? 5 : 4;
+          const total = lista.slice(-n).reduce((s, j) => s + (arq ? Number(j.gano) : j.goles), 0);
+          x.racha = lista.length >= n && total >= 4;
+          if (x.racha && !ant?.racha) ganar("racha", [arq ? `${total} victorias en 5 partidos` : `${total} goles en 4 partidos`]);
+          if (x.goles >= 6) ganar("goleador", [`${x.goles} goles en un partido`]);
+        }
+        if (motm.heroes.some((c) => c.matchId === m.id && c.id === id)) ganar("heroe", ["La votaron 8 o más"]);
       }
-    }));
-  });
-  cartas.mes.forEach((c) => (porJugador[c.id] ||= { ganadas: [], ultimo: null }).ganadas.push({ tipo: c.tipo, mes: c.mes, fecha: cartasFechaLocal(c.desde), motivos: [cartasMesNombre(c.mes)] }));
+    }
+  }
+  for (const c of cartas.mes) {
+    if (!CARTAS_MES.includes(c.tipo) || !cartaPermitida(byId(c.id), c.tipo)) continue;
+    if (c.mes !== "PRUEBA" && (c.mes < CARTAS_INICIO || new Date(c.desde) > new Date())) continue;
+    ficha(c.id).ganadas.push({ ...c, fecha: cartasFechaLocal(c.desde), motivos: [cartasMesNombre(c.mes)] });
+  }
+
+  // Al cerrar a medianoche, las mensuales preceden a los partidos del mismo día.
+  // Cada premio se cuenta una sola vez, aunque ya haya vencido o se vuelva a dibujar.
+  for (const h of Object.values(porJugador)) {
+    const base = h.mejor, vistas = new Set();
+    h.ganadas.sort((a, b) => a.fecha.localeCompare(b.fecha) || Number(!!b.mes) - Number(!!a.mes) ||
+      (a.mes && b.mes ? CARTAS_MES.indexOf(a.tipo) - CARTAS_MES.indexOf(b.tipo) : 0));
+    h.ganadas = h.ganadas.filter((c) => {
+      const clave = `${c.mes || c.matchId}:${c.tipo}`;
+      if (vistas.has(clave)) return false;
+      vistas.add(clave);
+      return true;
+    });
+    for (const c of h.ganadas) {
+      // El álbum previo a 2027 conserva sus valores sin otorgar mejoras retroactivas.
+      if (c.fecha < CARTAS_INICIO && c.mes !== "PRUEBA") {
+        const extra = c.tipo === "heroe" ? 2 : CARTAS_IF.indexOf(c.tipo) + 1;
+        c.media = Math.min(99, base + extra);
+      } else if (c.tipo === "baja") {
+        c.media = base - 1;
+      } else {
+        h.mejor = cartaMejora(h.mejor);
+        c.media = h.mejor;
+      }
+      c.suma = c.media - base;
+    }
+  }
   cartasCache = porJugador;
   setTimeout(() => { cartasCache = null; }, 0);   // vale para este dibujado y se recalcula en el próximo
   return porJugador;
 }
 
-function cartasFechaLocal(iso) { return localIsoDate(new Date(iso)); }
+// El cierre mensual y los partidos usan la fecha de Argentina en cualquier dispositivo.
+function cartasFechaLocal(iso) {
+  return new Date(Date.parse(iso) - 3 * 3600000).toISOString().slice(0, 10);
+}
 
 function cartasMesNombre(mes) {
   if (mes === "PRUEBA") return "Mes de prueba";
@@ -108,32 +184,25 @@ function cartasMesVigente(c) {
   return new Date() >= new Date(c.desde) && new Date() < fin;
 }
 
-// Carta que tiene puesta hoy. Una sola: gana la que más suma, y "En baja" solo aparece si no tiene ninguna buena.
+// Entre las vigentes se muestra la positiva más reciente, incluso al llegar a 99.
 function cartaActiva(id) {
   if (!id || isGuest(id)) return null;
-  if (cartas.demo) return cartas.demo[id] ? { tipo: cartas.demo[id], motivos: ["Carta de ejemplo"] } : null;
-  const h = cartasHistorial()[id] || { ganadas: [], ultimo: null };
-  const vivas = [
-    ...(MB_TEST && motm.heroes.some((c) => c.id === id) ? [{ tipo: "heroe", motivos: ["Votación de prueba"] }] : []),
-    ...(h.ultimo?.date.startsWith(`${currentSeason}-`) ? h.ganadas.filter((c) => c.matchId === h.ultimo.id) : []),
-    ...cartas.mes.filter((c) => c.id === id && cartasMesVigente(c)).map((c) => ({ tipo: c.tipo, mes: c.mes, motivos: [cartasMesNombre(c.mes)] }))
-  ];
-  return vivas.sort((a, b) => CARTAS[b.tipo].suma - CARTAS[a.tipo].suma)[0] || null;
+  if (cartas.demo) return cartaEjemplo(byId(id), cartas.demo[id]);
+  const h = cartasHistorial()[id];
+  const vigentes = h?.ganadas.filter((c) => c.mes ? cartasMesVigente(c) :
+    h.ultimo?.date.startsWith(`${currentSeason}-`) && c.matchId === h.ultimo.id) || [];
+  const mejor = vigentes.findLast((c) => c.tipo !== "baja");
+  if (mejor) return mejor;
+  if (MB_TEST && motm.heroes.some((c) => c.id === id)) return cartaEjemplo(byId(id), "heroe");
+  return vigentes.at(-1) || null;
 }
-
-function cartaSuma(id) {
-  const c = cartaActiva(id);
-  return c ? CARTAS[c.tipo].suma : 0;
-}
-
-function cartaTexto(suma) { return suma > 0 ? `+${suma}` : `−${Math.abs(suma)}`; }
 
 // ---------------------------------------------------------------------
 // Piezas que usa fifaCard (app.js)
 // ---------------------------------------------------------------------
 function cartaEstilo(tipo) {
   const a = CARTAS[tipo].arte, f = a.foto;
-  return `--fg:${a.texto};--placa:${a.placa};${f ? `--fx:${f[0]}%;--fy:${f[1]}%;--fw:${f[2]}%;--fh:${f[3]}%;` : ""}`;
+  return `--fg:${a.texto};${f ? `--fx:${f[0]}%;--fy:${f[1]}%;--fw:${f[2]}%;--fh:${f[3]}%;` : ""}`;
 }
 function cartaFondo(tipo) { return `<img class="fut-fondo" src="${CARTAS[tipo].arte.fondo}" alt="">`; }
 function cartaFrente(tipo) {
@@ -174,9 +243,9 @@ function cartasAbierta() { return Boolean(cartas.win) && new Date() < new Date(c
 
 function cartasCandidatos(tipo) {
   const w = cartas.win, yo = cartas.session?.voterId;
-  let ids = tipo === "capitan" ? w.capitanes : w.jugadores;
-  if (tipo === "muralla") ids = ids.filter((id) => { const p = byId(id); return p && (voteIsKeeper(p) || p.tags?.includes("Defensor")); });
-  return ids.filter((id) => id !== yo).map(byId).filter(Boolean).sort((a, b) => a.nickname.localeCompare(b.nickname, "es"));
+  const ids = tipo === "capitan" ? w.capitanes : w.jugadores;
+  return ids.filter((id) => id !== yo).map(byId).filter((p) => cartaPermitida(p, tipo))
+    .sort((a, b) => a.nickname.localeCompare(b.nickname, "es"));
 }
 
 // ---------------------------------------------------------------------
@@ -207,7 +276,7 @@ function cartasVotacionHtml() {
     const lista = cartasCandidatos(tipo), c = CARTAS[tipo];
     if (!lista.length) return "";
     return `
-      <label class="mes-campo"><span class="mes-campo-nombre">${c.nombre} <b>${cartaTexto(c.suma)}</b></span><span class="muted">${tipo === "baja" ? "Es secreto. Si no querés bajar a nadie, dejalo en blanco." : c.como}</span>
+      <label class="mes-campo"><span class="mes-campo-nombre">${c.nombre}</span><span class="muted">${tipo === "baja" ? "Es secreto. Si no querés bajar a nadie, dejalo en blanco." : c.como}</span>
         <select data-mes-voto="${tipo}"><option value="">En blanco</option>${lista.map((p) => `<option value="${p.id}"${cartas.session.votes[tipo] === p.id ? " selected" : ""}>${p.nickname}</option>`).join("")}</select>
       </label>`;
   }).join("");
@@ -221,9 +290,9 @@ function renderCartas() {
   const el = $("especiales-content");
   if (!el || (el.contains(document.activeElement) && document.activeElement.matches("#mes-code, [data-mes-voto]"))) return;
   const activas = state.players.map((p) => ({ p, c: cartaActiva(p.id) })).filter((x) => x.c)
-    .sort((a, b) => CARTAS[b.c.tipo].suma - CARTAS[a.c.tipo].suma || mediaCarta(b.p) - mediaCarta(a.p));
+    .sort((a, b) => b.c.media - a.c.media);
   const muestra = state.players.slice().sort((a, b) => rating(b) - rating(a)).filter((p) => p.photo);
-  const arquero = state.players.find(voteIsKeeper);
+  const campo = muestra.find((p) => !cartaArquero(p));
   const tipos = Object.keys(CARTAS);
   el.innerHTML = `
     <section class="cartas-bloque">
@@ -237,10 +306,13 @@ function renderCartas() {
     </section>
     <section class="cartas-bloque">
       <h3>Cómo se gana cada una</h3>
-      <p class="hint">Las de partido duran hasta el próximo partido que juegue. Las del mes, hasta que se eligen las del mes siguiente. Si tiene dos, se usa la que más suma. Las que tuvo quedan guardadas en su ficha.</p>
+      <p class="hint">Desde 2027, cada carta positiva suma puntos sobre la mejor media que ya consiguió el jugador, hasta 99. Con menos de 75 suma <strong>+3</strong>, de 75 a 83 suma <strong>+2</strong> y desde 84 suma <strong>+1</strong>. Por ejemplo, de 70 pasa a 73 con IF, a 76 con SIF y a 78 con Héroe.</p>
+      <p class="hint">Si gana varias cartas en una fecha, cada una suma. Las de partido duran hasta que vuelva a jugar y las mensuales hasta la siguiente elección. Se muestra la última positiva vigente o, si no hay ninguna, En baja. La mejor media queda en su ficha para la próxima mejora.</p>
+      <p class="hint">Los arqueros pueden ganar IF, SIF, TIF, Héroe, En racha, Capitán del mes y En baja.</p>
       <div class="cards cartas-catalogo">${tipos.map((t, i) => {
-        const c = CARTAS[t], p = t === "muralla" && arquero ? arquero : muestra[i % muestra.length];
-        return `<div class="fut-slot">${p ? fifaCard(p, { interactive: false, carta: t }) : ""}<h4>${c.nombre} <span>${cartaTexto(c.suma)}</span></h4><p>${c.como}</p></div>`;
+        const c = CARTAS[t], candidato = CARTAS_IF.includes(t) ? muestra[0] : muestra[i % muestra.length];
+        const p = cartaPermitida(candidato, t) ? candidato : campo;
+        return `<div class="fut-slot">${p ? fifaCard(p, { interactive: false, carta: t }) : ""}<h4>${c.nombre}</h4><p>${c.como}</p></div>`;
       }).join("")}</div>
     </section>
     ${MB_TEST ? cartasProbadorHtml() : ""}`;
@@ -249,21 +321,22 @@ function renderCartas() {
 // Ficha del jugador
 function cartasColeccion(player) {
   const h = cartasHistorial()[player.id], ganadas = h?.ganadas || [], activa = cartaActiva(player.id);
-  const porTipo = Object.keys(CARTAS).map((tipo) => ({ tipo, lista: ganadas.filter((c) => c.tipo === tipo) }));
+  const porTipo = Object.keys(CARTAS).filter((t) => cartaPermitida(player, t)).map((tipo) => ({ tipo, lista: ganadas.filter((c) => c.tipo === tipo) }));
   const tiene = porTipo.filter((x) => x.lista.length), falta = porTipo.filter((x) => !x.lista.length);
   return `
     <section class="coleccion">
       <h3>Sus cartas</h3>
-      ${activa ? `<p class="coleccion-activa"><strong>Ahora: ${CARTAS[activa.tipo].nombre} ${cartaTexto(CARTAS[activa.tipo].suma)}.</strong> ${activa.motivos.join(". ")}. Su media base es ${rating(player)}.</p>` : ""}
+      <p class="coleccion-activa">Media base <strong>${rating(player)}</strong> · Mejor media desde 2027 <strong>${h?.mejor ?? rating(player)}</strong></p>
+      ${activa ? `<p class="coleccion-activa"><strong>${CARTAS[activa.tipo].nombre} · ${activa.media}</strong> · ${activa.motivos.join(". ")}</p>` : ""}
       <div class="coleccion-lista">
         <figure>${fifaCard(player, { interactive: false, carta: "base" })}<figcaption><strong>Base</strong></figcaption></figure>
         ${tiene.map(({ tipo, lista }) => {
           const u = lista.at(-1);
-          return `<figure>${fifaCard(player, { interactive: false, carta: tipo })}<figcaption><strong>${CARTAS[tipo].corto}${lista.length > 1 ? ` <span class="coleccion-n">×${lista.length}</span>` : ""}</strong><span>${u.mes ? cartasMesNombre(u.mes) : formatDate(u.fecha)}</span></figcaption></figure>`;
+          return `<figure>${fifaCard(player, { interactive: false, carta: u })}<figcaption><strong>${CARTAS[tipo].corto}${lista.length > 1 ? ` <span class="coleccion-n">×${lista.length}</span>` : ""}</strong><span>${u.mes ? cartasMesNombre(u.mes) : formatDate(u.fecha)}</span></figcaption></figure>`;
         }).join("")}
       </div>
       ${falta.length ? `<p class="muted">Le faltan: ${falta.map((x) => CARTAS[x.tipo].corto).join(", ")}.</p>` : ""}
-      ${ganadas.length ? `<details class="coleccion-historia"><summary>Ver las ${ganadas.length} que tuvo</summary><ul>${ganadas.slice().sort((a, b) => b.fecha.localeCompare(a.fecha)).map((c) => `<li><span>${c.mes ? cartasMesNombre(c.mes) : formatDate(c.fecha)}</span><strong>${CARTAS[c.tipo].corto}</strong><span>${c.mes ? "Por votación" : c.motivos.join(". ")}</span></li>`).join("")}</ul></details>` : ""}
+      ${ganadas.length ? `<details class="coleccion-historia"><summary>Historial de cartas (${ganadas.length})</summary><ul>${ganadas.slice().reverse().map((c) => `<li><span>${c.mes ? cartasMesNombre(c.mes) : formatDate(c.fecha)}</span><strong>${CARTAS[c.tipo].corto} · ${c.media}</strong><span>${c.mes ? "Por votación" : c.motivos.join(". ")}</span></li>`).join("")}</ul></details>` : ""}
     </section>`;
 }
 
@@ -290,7 +363,6 @@ function cartasProbadorHtml() {
         <label>Fondo, detrás de la foto<input type="file" accept="image/*" data-probar="fondo"></label>
         <label>Frente, sobre la foto (opcional)<input type="file" accept="image/*" data-probar="frente"></label>
         <label>Color del texto<input type="color" data-probar="texto" value="${cartaHex(a.texto)}"></label>
-        ${CARTAS_IF.includes(t) ? "" : `<label>Color del número en la plaquita<input type="color" data-probar="placa" value="${cartaHex(a.placa)}"></label>`}
       </div>
     </section>`;
 }
@@ -301,7 +373,7 @@ document.addEventListener("change", (event) => {
   const k = event.target.dataset?.probar;
   if (!k) return;
   const arte = CARTAS[$("probar-tipo").value].arte;
-  if (k === "texto" || k === "placa") arte[k] = event.target.value;
+  if (k === "texto") arte[k] = event.target.value;
   else if (event.target.files[0]) {
     arte[k] = URL.createObjectURL(event.target.files[0]);
     if (k === "fondo") delete arte.frente;   // el frente viejo no corresponde al fondo nuevo

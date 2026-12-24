@@ -1358,16 +1358,12 @@ body[data-theme="dark"] .form-pill { color: #0d0f0d; }
 .fut-fondo, .fut-frente { position: absolute; left: 0; top: 0; width: 100%; height: auto; aspect-ratio: .7; object-fit: fill; pointer-events: none; }
 .fut.especial .fut-photo { left: var(--fx, 34%); top: var(--fy, 7%); width: var(--fw, 60%); height: var(--fh, 52%); right: auto; }
 .fut.especial :is(.fut-top, .fut-name, .fut-stats, .fut-tipo) { z-index: 2; }
-/* La insignia del club reemplaza la placa en la familia IF. */
-.fut.especial:not(:is(.carta-if, .carta-sif, .carta-tif)) .fut-badge { display: none; }
-.fut:is(.carta-if, .carta-sif, .carta-tif) .fut-stats { left: 14%; right: 14%; column-gap: 1cqi; }
-.fut:is(.carta-if, .carta-sif, .carta-tif) .fut-photo { mask-image: linear-gradient(#000 80%, transparent 100%); }
-.fut-suma { font-weight: 900; font-stretch: 75%; font-size: 9cqi; line-height: 1; padding: 1.2cqi 2.4cqi 1cqi; margin-top: 2cqi; background: var(--fg); color: var(--placa); }
+.fut.especial .fut-stats { left: 14%; right: 14%; column-gap: 1cqi; }
+.fut.especial .fut-photo { mask-image: linear-gradient(#000 80%, transparent 100%); }
 .fut-tipo { position: absolute; left: 0; right: 0; top: 88.5%; text-align: center; font-weight: 850; font-stretch: 85%; font-size: 6.2cqi; line-height: 1; }
 .cancha-card .fut-tipo { display: none; }
 .cancha-card .fut.especial .fut-top { gap: 0; top: 11%; }
 .cancha-card .fut.especial .fut-rating { font-size: 27cqi; }
-.cancha-card .fut-suma { font-size: 14cqi; margin-top: 1cqi; padding: 1cqi 3cqi; }
 .cancha-card .fut.especial .fut-photo { left: calc(var(--fx, 34%) + 2%); right: auto; width: var(--fw, 58%); top: 9%; height: calc(var(--fh, 52%) * 1.3); }
 
 .cartas-bloque { margin-bottom: 44px; }

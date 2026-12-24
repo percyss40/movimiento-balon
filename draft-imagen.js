@@ -42,16 +42,11 @@ function equipoCardEspecial(ctx, p, photo, arte, c, x, y, w) {
   ctx.fillStyle = c.arte.texto; ctx.textAlign = "center";
   ctx.font = `900 extra-condensed ${w * 0.25}px Archivo`; ctx.fillText(mediaCarta(p), w * 0.19, h * 0.27);
   ctx.font = `800 ${w * 0.08}px Archivo`; ctx.fillText(voteIsKeeper(p) ? "ARQ" : "JUG", w * 0.19, h * 0.355);
-  if (arte.insignia) {
-    if (arte.logo) {
-      ctx.save();
-      ctx.beginPath(); ctx.arc(w * .19, h * .46, w * .08, 0, 2 * Math.PI); ctx.clip();
-      ctx.drawImage(arte.logo, w * .11, h * .46 - w * .08, w * .16, w * .16);
-      ctx.restore();
-    }
-  } else {
-    ctx.fillRect(w * 0.09, h * 0.39, w * 0.2, h * 0.1);
-    ctx.fillStyle = c.arte.placa; ctx.font = `900 extra-condensed ${w * 0.115}px Archivo`; ctx.fillText(cartaTexto(c.suma), w * 0.19, h * 0.473);
+  if (arte.logo) {
+    ctx.save();
+    ctx.beginPath(); ctx.arc(w * .19, h * .46, w * .08, 0, 2 * Math.PI); ctx.clip();
+    ctx.drawImage(arte.logo, w * .11, h * .46 - w * .08, w * .16, w * .16);
+    ctx.restore();
   }
   ctx.fillStyle = c.arte.texto;
   const name = cardName(p).toUpperCase();
@@ -125,7 +120,7 @@ async function equipoDraw(row, t) {
   await Promise.all([...new Set(players.map((p) => cartaActiva(p.id)?.tipo).filter(Boolean))].map(async (tipo) => {
     const a = CARTAS[tipo].arte;
     const [fondo, frente] = await Promise.all([equipoLoadImg(a.fondo), a.frente ? equipoLoadImg(a.frente) : null]);
-    if (fondo) arte[tipo] = { fondo, frente, logo, insignia: CARTAS_IF.includes(tipo) };
+    if (fondo) arte[tipo] = { fondo, frente, logo };
   }));
 
   ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);

@@ -124,7 +124,11 @@ const pruebaActions = {
   async cartas() {
     if (cartas.demo) { cartas.demo = null; cartasRefresh(); return "Cartas de ejemplo sacadas."; }
     const tipos = Object.keys(CARTAS), ids = [...new Set([...(draft.row ? [draft.row.captain_a, draft.row.captain_b, ...draft.row.pool] : []), ...pruebaPlayers(14)])].filter((id) => !isGuest(id));
-    cartas.demo = Object.fromEntries(tipos.map((t, i) => [ids[i], t]));
+    cartas.demo = {};
+    for (const tipo of tipos) {
+      const id = ids.find((id) => !cartas.demo[id] && cartaPermitida(byId(id), tipo));
+      if (id) cartas.demo[id] = tipo;
+    }
     cartasRefresh(); showPanel("especiales");
     return "Repartidas. También se ven en el Plantel, en el draft y en las imágenes.";
   },
@@ -139,7 +143,7 @@ const pruebaActions = {
     const w = cartas.win, azar = (l, yo) => { const x = l.filter((id) => id !== yo); return x[Math.floor(Math.random() * Math.min(3, x.length))]; };
     let n = 0;
     for (const c of prueba.codes.filter((x) => w.jugadores.includes(x.id))) {
-      await voteRpc("mb_mes_vote", { p_code: c.code, p_mes: w.mes, p_votes: { mes: azar(w.jugadores, c.id), muralla: azar(w.jugadores.slice(3), c.id), capitan: azar(w.capitanes, c.id), baja: w.jugadores[7] === c.id ? "" : w.jugadores[7] } });
+      await voteRpc("mb_mes_vote", { p_code: c.code, p_mes: w.mes, p_votes: { mes: azar(w.jugadores.filter((id) => cartaPermitida(byId(id), "mes")), c.id), capitan: azar(w.capitanes, c.id), baja: w.jugadores[7] === c.id ? "" : w.jugadores[7] } });
       n++;
     }
     await cartasLoad();

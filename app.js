@@ -686,7 +686,7 @@ function rating(player) {
 
 // Media con la carta especial que tenga puesta (cartas.js). rating() sigue siendo la base.
 function mediaCarta(player) {
-  return Math.min(99, rating(player) + (typeof cartaSuma === "function" ? cartaSuma(player.id) : 0));
+  return typeof cartaActiva === "function" ? (cartaActiva(player.id)?.media ?? rating(player)) : rating(player);
 }
 
 function playerStats(matches = state.matches) {
@@ -1278,11 +1278,13 @@ function cardName(p) {
 }
 
 function fifaCard(p, { interactive = true, carta = "" } = {}) {
-  // carta: "" usa la que tenga puesta, "base" ninguna, o el tipo que se pida (heroe, if, mes...).
-  const tipo = carta === "base" || typeof cartaActiva !== "function" ? "" : carta || cartaActiva(p.id)?.tipo || "";
-  const suma = tipo ? CARTAS[tipo].suma : 0;
+  // Una versión histórica conserva su media. Un tipo de texto es un ejemplo del catálogo.
+  let version = null;
+  if (carta !== "base" && typeof cartaActiva === "function") {
+    version = !carta ? cartaActiva(p.id) : typeof carta === "string" ? cartaEjemplo(p, carta) : carta;
+  }
+  const tipo = version?.tipo || "", suma = version?.suma || 0;
   const tono = cardVisualClass(p);
-  const insignia = !tipo || CARTAS_IF.includes(tipo);
   const plus = (v) => Math.min(99, Number(v) + suma);
   const positions = playerPositions(p);
   const pos = p.guest ? "INV" : positionShort[positions[0]] || "JUG";
@@ -1297,7 +1299,7 @@ function fifaCard(p, { interactive = true, carta = "" } = {}) {
       <div class="fut-top">
         <span class="fut-rating">${plus(rating(p))}</span>
         <span class="fut-pos">${pos}</span>
-        ${insignia ? `<img class="fut-badge" src="assets/logo/movimiento-balon.webp" alt="" loading="lazy">` : `<span class="fut-suma">${cartaTexto(suma)}</span>`}
+        <img class="fut-badge" src="assets/logo/movimiento-balon.webp" alt="" loading="lazy">
       </div>
       <div class="fut-photo">${p.photo ? `<img ${imgAttrs(p.photo)} alt="" loading="lazy" style="object-position:${p.photoFocus || "center 22%"}">` : `<span>${initials(p.nickname)}</span>`}</div>
       <h3 class="fut-name">${cardName(p)}</h3>
