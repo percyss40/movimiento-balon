@@ -17,8 +17,7 @@ const draft = {
   msg: { text: "", tone: "" },
   creating: false,     // mostrando el formulario del admin
   links: null,         // { id, a, b } recién creados (solo el admin)
-  live: false,         // Realtime conectado
-  coinShown: {}
+  live: false          // Realtime conectado
 };
 
 const draftTokenKey = (id) => `mb-draft-${id}`;
@@ -185,9 +184,7 @@ function draftSequence(row) {
 function draftCoin(row) {
   const first = draftTeamName(row.first_team);
   const capt = byId(row.first_team === "A" ? row.captain_a : row.captain_b)?.nickname || "";
-  const animate = row.picks.length === 0 && !draft.coinShown[row.id];
-  draft.coinShown[row.id] = true;
-  return `<p class="draft-coin-line"><span class="draft-coin draft-coin-${row.first_team === "A" ? "blanca" : "negra"}${animate ? " flip" : ""}" aria-hidden="true"></span>La moneda eligió a <strong>${first}</strong>${capt ? ` (${capt})` : ""} para arrancar.</p>`;
+  return `<p class="draft-coin-line"><span class="draft-coin draft-coin-${row.first_team === "A" ? "blanca" : "negra"}" aria-hidden="true"></span>La moneda eligió a <strong>${first}</strong>${capt ? ` (${capt})` : ""} para arrancar.</p>`;
 }
 
 function renderDraftCreate() {
@@ -202,14 +199,22 @@ function renderDraftCreate() {
       </div>
       <div class="draw-toolbar">
         <p class="draw-counter" id="draft-count">0 jugadores para elegir</p>
+        <button class="btn small" type="button" id="draft-paste-toggle">Pegar lista</button>
         <button class="btn btn-line small" type="button" id="draft-from-draw">Usar los marcados en Sorteo</button>
+      </div>
+      <div class="paste-box hidden" id="draft-paste-box">
+        <label for="draft-paste-input">Pegá la lista de WhatsApp, un nombre por línea. Sirven los apodos y los números adelante. Si ponés (C) al lado de dos nombres, quedan como capitanes.</label>
+        <textarea id="draft-paste-input" rows="8" placeholder="1. Chino (C)&#10;2. Javi (C)&#10;3. Tomi&#10;4. Zapa"></textarea>
+        <button class="btn small" type="button" id="draft-paste-apply">Marcar jugadores</button>
+        <div id="draft-paste-result"></div>
       </div>
       <div class="check-grid" id="draft-pool">
         ${sorted.map((p) => `<label class="check-tile"><input type="checkbox" value="${p.id}"><span class="check-name">${p.nickname}</span><span class="check-meta">${rating(p)}</span></label>`).join("")}
       </div>
       <p class="hint">Con 12 jugadores más los 2 capitanes, el orden queda 1-2-2-2-2-2-1. Al crear el draft se cancela el que estuviera en curso.</p>
+      <div id="draft-create-msg"></div>
       <div class="form-actions">
-        <button class="btn" type="submit"${draft.busy ? " disabled" : ""}>${draft.busy ? "Creando…" : "Crear draft y tirar la moneda"}</button>
+        <button class="btn" type="submit" id="draft-create-submit">Crear draft y tirar la moneda</button>
         ${draft.row ? `<button class="btn btn-line" type="button" id="draft-create-cancel">Volver</button>` : ""}
       </div>
     </form>`;
@@ -245,7 +250,14 @@ function renderDraft() {
   const msg = draft.msg.text ? `<p class="vote-msg ${draft.msg.tone}" role="status">${draft.msg.text}</p>` : "";
   if (!draft.loaded) { el.innerHTML = `<p class="muted">Cargando…</p>`; return; }
 
-  if (isAdmin() && (draft.creating || !row)) { el.innerHTML = msg + renderDraftCreate(); draftUpdateCount(); return; }
+  if (isAdmin() && (draft.creating || !row)) {
+    // Si ya está abierto no se rehace: al volver de WhatsApp se perdería lo marcado.
+    if (!$("draft-create-form")) { el.innerHTML = renderDraftCreate(); draftUpdateCount(); }
+    $("draft-create-msg").innerHTML = msg;
+    $("draft-create-submit").disabled = draft.busy;
+    $("draft-create-submit").textContent = draft.busy ? "Creando…" : "Crear draft y tirar la moneda";
+    return;
+  }
   if (!row) {
     el.innerHTML = `<p class="hint">No hay ningún draft en curso. Cuando el admin arme uno, se ve acá en vivo.</p>${msg}`;
     return;
@@ -320,6 +332,7 @@ function renderDraft() {
     </div>
     ${admin}`;
   draftUpdateTitle(Boolean(mine && draft.team));
+  monedaCheck(row);
 }
 
 function draftUpdateCount() {
@@ -332,7 +345,8 @@ function draftUpdateCount() {
   });
   const n = document.querySelectorAll("#draft-pool input:checked").length;
   const el = $("draft-count");
-  if (el) el.textContent = `${n} ${n === 1 ? "jugador" : "jugadores"} para elegir${capA && capB ? " + 2 capitanes" : ""}`;
+  const caps = [capA, capB].filter(Boolean).length;
+  if (el) el.textContent = `${n} ${n === 1 ? "jugador" : "jugadores"} + ${caps} ${caps === 1 ? "capitán" : "capitanes"} = ${n + caps}${caps < 2 && n ? ". Elegí los capitanes" : ""}`;
 }
 
 // ---------- acciones ----------

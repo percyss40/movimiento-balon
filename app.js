@@ -3437,6 +3437,7 @@ function normalizeForMatch(str) {
 function fuzzyFindPlayer(name) {
   const norm = normalizeForMatch(name);
   if (!norm) return null;
+  const words = norm.split(/\s+/);
   const matches = state.players.filter((p) => {
     const nickNorm = normalizeForMatch(p.nickname);
     if (nickNorm === norm) return true;
@@ -3447,12 +3448,24 @@ function fuzzyFindPlayer(name) {
     return allTerms.some((term) => {
       const termWords = term.split(/\s+/);
       return searchWords.some((sw) =>
-        termWords.some((nw) => nw === sw || (sw.length >= 3 && (nw.startsWith(sw) || sw.startsWith(nw))))
+        termWords.some((nw) => nw === sw || (sw.length >= 3 && nw.length >= 3 && (nw.startsWith(sw) || sw.startsWith(nw))))
       );
     });
   });
   if (matches.length === 1) return { player: matches[0], ambiguous: false };
-  if (matches.length > 1) return { player: matches[0], ambiguous: true, candidates: matches };
+  if (matches.length > 1) {
+    // Gana el que coincide en más palabras: "Lucas Duarte" es Duarte, no Romero Lucas.
+    const score = (p) => {
+      const nick = normalizeForMatch(p.nickname);
+      if (nick === norm) return 100;
+      const terms = [nick, ...(p.aliases || []).map(normalizeForMatch)].join(" ").split(/\s+/);
+      return words.reduce((n, w) => n + (terms.includes(w) ? 3 : terms.some((t) => t.length >= 3 && w.length >= 3 && (t.startsWith(w) || w.startsWith(t))) ? 1 : 0), 0);
+    };
+    const ranked = matches.map((p) => ({ p, n: score(p) })).sort((a, b) => b.n - a.n);
+    const best = ranked.filter((r) => r.n === ranked[0].n).map((r) => r.p);
+    if (best.length === 1) return { player: best[0], ambiguous: false };
+    return { player: best[0], ambiguous: true, candidates: best };
+  }
   return null;
 }
 
