@@ -114,7 +114,7 @@ const pruebaActions = {
       const s = await voteRpc("mb_motm_session", { p_code: c.code, p_match_id: motm.win.match_id });
       if (s.vote) continue;
       const others = all.filter((id) => id !== c.id);
-      await voteRpc("mb_motm_vote", { p_code: c.code, p_match_id: motm.win.match_id, p_player_id: others[Math.floor(Math.random() * others.length)] });
+      await voteRpc("mb_motm_vote", { p_code: c.code, p_match_id: motm.win.match_id, p_player_id: c.id !== all[1] && n < 9 ? all[1] : others[Math.floor(Math.random() * others.length)], p_heroe: n < 9 });
       n++;
     }
     await motmLoad();

@@ -12,9 +12,13 @@ const motm = {
   results: null,        // [{ playerId, votes }]
   participation: null,
   selected: null,
+  heroe: false,         // marcó "Merece la carta Héroe"
+  heroes: [],           // cartas Héroe ganadas: { matchId, id }
   busy: false,
   msg: { text: "", tone: "" }
 };
+
+const HEROE_MINIMO = 8;   // el mismo número está en supabase-heroe.sql
 
 function motmPhase() {
   if (!motm.win) return "none";
@@ -47,12 +51,13 @@ async function motmLoad() {
   motm.loaded = true;
   motm.results = null;
   motm.participation = null;
+  try { motm.heroes = (await voteRpc("mb_motm_heroes", { p_test: MB_TEST }) || []).map((r) => ({ matchId: r.r_match_id, id: r.r_player_id })); } catch (e) { console.error("Cartas Héroe", e); }
   if (win) {
     try { motm.participation = await voteRpc("mb_motm_participation", { p_match_id: win.match_id }); } catch {}
     if (motmPhase() === "closed" || isAdmin()) {
       try {
         motm.results = (await voteRpc("mb_motm_results", { p_match_id: win.match_id }) || [])
-          .map((r) => ({ playerId: r.r_player_id, votes: Number(r.r_votes) }));
+          .map((r) => ({ playerId: r.r_player_id, votes: Number(r.r_votes), heroe: Number(r.r_heroe) || 0 }));
       } catch {}
     }
   }
@@ -175,9 +180,10 @@ function renderMotm() {
           ${motmTeamBlock("Negro", "negra", motm.win.team_b, { pickable: true, voterId: motm.session.voterId, votes: isAdmin() ? votes : null })}
         </div>
         <div class="ballot-bar">
+          ${chosen ? `<label class="motm-heroe"><input type="checkbox" id="motm-heroe"${motm.heroe ? " checked" : ""}${motm.busy ? " disabled" : ""}><span><strong>Merece la carta Héroe</strong> Sale si la marcan ${HEROE_MINIMO} o más para ${cardName(chosen)}.</span></label>` : ""}
           ${msg}
-          <button class="btn" type="button" id="motm-submit"${chosen && chosen.id !== motm.session.vote && !motm.busy ? "" : " disabled"}>
-            ${motm.busy ? "Guardando…" : chosen && chosen.id !== motm.session.vote ? `${current ? "Cambiar voto a" : "Votar a"} ${chosen.nickname}` : current ? "Voto guardado" : "Elegí un jugador"}
+          <button class="btn" type="button" id="motm-submit"${chosen && !motm.busy && (chosen.id !== motm.session.vote || motm.heroe !== motm.session.heroe) ? "" : " disabled"}>
+            ${motm.busy ? "Guardando…" : chosen && chosen.id !== motm.session.vote ? `${current ? "Cambiar voto a" : "Votar a"} ${chosen.nickname}` : current && motm.heroe !== motm.session.heroe ? "Guardar el cambio" : current ? "Voto guardado" : "Elegí un jugador"}
           </button>
         </div>`;
     }
@@ -202,6 +208,7 @@ function renderMotm() {
           <p class="motm-winner-label">${winners.length > 1 ? "Empate" : "MVP del partido"}</p>
           <p class="motm-winner-name">${winners.map((p) => p.nickname).join(" y ")}</p>
           <p class="muted">${topVotes} ${topVotes === 1 ? "voto" : "votos"}${saved ? `. Figura guardada: ${saved.nickname}.` : ""}</p>
+          <p class="motm-heroe-res">${winners.map((p) => { const n = results.find((r) => r.playerId === p.id)?.heroe || 0; return n >= HEROE_MINIMO ? `<strong>${cardName(p)} se ganó la carta Héroe.</strong> La marcaron ${n}.` : `${cardName(p)} no llegó a la carta Héroe: la ${n === 1 ? "marcó 1" : `marcaron ${n}`} y hacen falta ${HEROE_MINIMO}.`; }).join(" ")}</p>
         </div>
       </div>
       <ol class="motm-ranking">${results.map((r) => `<li><span>${byId(r.playerId)?.nickname || "?"}</span><b>${r.votes}</b></li>`).join("")}</ol>`
@@ -221,8 +228,9 @@ document.addEventListener("submit", async (event) => {
   motm.busy = true; motmSetMsg(""); renderMotm();
   try {
     const data = await voteRpc("mb_motm_session", { p_code: code, p_match_id: motm.win.match_id });
-    motm.session = { code, voterId: data.voter_id, played: data.played, vote: data.vote };
+    motm.session = { code, voterId: data.voter_id, played: data.played, vote: data.vote, heroe: Boolean(data.heroe) };
     motm.selected = data.vote || null;
+    motm.heroe = motm.session.heroe;
     try { sessionStorage.setItem(motmCodeKey, code); } catch {}
   } catch (e) {
     motmSetMsg(/incorrecto/i.test(e.message) ? "Ese código no existe. Revisalo y probá de nuevo." : e.message, "error");
@@ -233,6 +241,7 @@ document.addEventListener("submit", async (event) => {
 
 function motmPick(id) {
   if (!motm.session?.played || motm.busy) return;
+  if (motm.selected !== id) motm.heroe = id === motm.session.vote && motm.session.heroe;
   motm.selected = id;
   motmSetMsg("");
   renderMotm();
@@ -252,9 +261,10 @@ document.addEventListener("click", async (event) => {
     if (!motm.session || !motm.selected || motm.busy) return;
     motm.busy = true; renderMotm();
     try {
-      await voteRpc("mb_motm_vote", { p_code: motm.session.code, p_match_id: motm.win.match_id, p_player_id: motm.selected });
+      await voteRpc("mb_motm_vote", { p_code: motm.session.code, p_match_id: motm.win.match_id, p_player_id: motm.selected, p_heroe: motm.heroe });
       motm.session.vote = motm.selected;
-      motmSetMsg(`Listo, votaste a ${byId(motm.selected)?.nickname}.`, "ok");
+      motm.session.heroe = motm.heroe;
+      motmSetMsg(`Listo, votaste a ${byId(motm.selected)?.nickname}${motm.heroe ? " y le marcaste la carta Héroe" : ""}.`, "ok");
       try { motm.participation = await voteRpc("mb_motm_participation", { p_match_id: motm.win.match_id }); } catch {}
     } catch (e) { motmSetMsg(e.message, "error"); }
     motm.busy = false; renderMotm(); return;
@@ -283,6 +293,14 @@ document.addEventListener("click", async (event) => {
     motmSetMsg(`${byId(match.mvp)?.nickname} quedó como figura del partido.`, "ok");
     renderAll();
   }
+});
+
+document.addEventListener("change", (event) => {
+  if (event.target.id !== "motm-heroe") return;
+  motm.heroe = event.target.checked;
+  motmSetMsg("");
+  renderMotm();
+  $("motm-heroe")?.focus();
 });
 
 document.addEventListener("keydown", (event) => {
