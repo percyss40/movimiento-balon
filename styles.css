@@ -1393,3 +1393,8 @@ body[data-theme="dark"] .form-pill { color: #0d0f0d; }
 .cartas-fecha strong { font-weight: 850; font-stretch: 75%; font-size: 1.25rem; }
 .cartas-fecha:hover strong { text-decoration: underline; text-underline-offset: 4px; }
 @media (max-width: 560px) { .coleccion-historia li { grid-template-columns: 1fr auto; } .coleccion-historia li > :last-child { grid-column: 1 / -1; color: var(--muted); } }
+
+.motm-heroe { display: flex; align-items: center; gap: 10px; flex: 1 1 280px; cursor: pointer; font-weight: 400; font-size: 0.9375rem; line-height: 1.35; }
+.motm-heroe input { width: 22px; height: 22px; min-height: 0; flex: none; accent-color: var(--grass); }
+.motm-heroe strong { display: block; font-size: 1.0625rem; }
+.motm-heroe-res { margin-top: 6px; }

@@ -11,7 +11,7 @@
 //   foto    (opcional) [izquierda, arriba, ancho, alto] en % de la carta.
 // =====================================================================
 const CARTAS = {
-  heroe:   { nombre: "Héroe del partido", corto: "Héroe", suma: 2, como: "Gana la votación del MVP.",
+  heroe:   { nombre: "Héroe del partido", corto: "Héroe", suma: 2, como: "Al votar el MVP, 8 jugadores o más marcan que la merece. Ser MVP solo no alcanza.",
              arte: { fondo: "assets/cartas/heroe.svg", texto: "#000", placa: "#fff" } },
   if:      { nombre: "IF", corto: "IF", suma: 1, como: "MVP en 2 partidos seguidos, más de 4 goles entre 2 partidos seguidos, 3 victorias seguidas o 4 victorias en los últimos 5 que jugó.",
              arte: { fondo: "assets/cartas/if.svg", frente: "assets/cartas/if-frente.svg", texto: "#fff", placa: "#a5140b" } },
@@ -77,7 +77,7 @@ function cartasHistorial() {
       lista.push(x);
       const h = (porJugador[id] ||= { ganadas: [], ultimo: null });
       h.ultimo = m;
-      if (x.mvp) h.ganadas.push({ tipo: "heroe", fecha: m.date, matchId: m.id, motivos: ["MVP del partido"] });
+      if (motm.heroes.some((c) => c.matchId === m.id && c.id === id)) h.ganadas.push({ tipo: "heroe", fecha: m.date, matchId: m.id, motivos: ["La votaron 8 o más"] });
       const motivos = cartasMotivos(lista);
       if (motivos.length) {
         x.nivel = Math.min(3, nivelAnterior + 1);
@@ -112,9 +112,9 @@ function cartasMesVigente(c) {
 function cartaActiva(id) {
   if (!id || isGuest(id)) return null;
   if (cartas.demo) return cartas.demo[id] ? { tipo: cartas.demo[id], motivos: ["Carta de ejemplo"] } : null;
-  const h = cartasHistorial()[id];
-  if (!h) return null;
+  const h = cartasHistorial()[id] || { ganadas: [], ultimo: null };
   const vivas = [
+    ...(MB_TEST && motm.heroes.some((c) => c.id === id) ? [{ tipo: "heroe", motivos: ["Votación de prueba"] }] : []),
     ...(h.ultimo?.date.startsWith(`${currentSeason}-`) ? h.ganadas.filter((c) => c.matchId === h.ultimo.id) : []),
     ...cartas.mes.filter((c) => c.id === id && cartasMesVigente(c)).map((c) => ({ tipo: c.tipo, mes: c.mes, motivos: [cartasMesNombre(c.mes)] }))
   ];
