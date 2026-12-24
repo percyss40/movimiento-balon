@@ -71,7 +71,7 @@ const pruebaActions = {
     const [a, b, ...pool] = pruebaPlayers(14);
     await draftCreate(a, b, pool);
     showPanel("draft");
-    return "Draft creado. Abrí los links de abajo, o usá los botones para que elijan solos.";
+    return "Draft creado. Tocá una carta para elegir por el equipo que tiene el turno.";
   },
   async pick() { await pruebaPick(); return ""; },
   async fill() {

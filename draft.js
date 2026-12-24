@@ -44,6 +44,20 @@ function draftCurrent(row) {
   return { team, left, captain: team === "A" ? row.captain_a : row.captain_b };
 }
 
+// Por qué equipo elige esta pantalla. En modo prueba, el admin elige por el que tenga el turno.
+function draftActing() {
+  const cur = draftCurrent(draft.row);
+  if (draft.team) return { team: draft.team, token: draft.token };
+  const l = draft.links;
+  if (MB_TEST && isAdmin() && cur && l?.id === draft.row.id) return { team: cur.team, token: cur.team === "A" ? l.a : l.b, both: true };
+  return null;
+}
+
+// Si la respuesta no llega, no dejar la pantalla trabada.
+function draftTimeout(promise) {
+  return Promise.race([promise, new Promise((_, no) => setTimeout(() => no(new Error("La conexión tardó demasiado. Probá de nuevo.")), 8000))]);
+}
+
 function draftSetMsg(text, tone = "") { draft.msg = { text, tone }; }
 
 function draftLinkFor(id, token) {
@@ -229,17 +243,19 @@ function renderDraft() {
 
   const teams = draftTeams(row);
   const cur = draftCurrent(row);
-  const mine = draft.team && cur && cur.team === draft.team;
+  const acting = draftActing();
+  const mine = Boolean(acting && cur && cur.team === acting.team);
   const capName = (t) => byId(t === "A" ? row.captain_a : row.captain_b)?.nickname || "";
 
   let status;
   if (row.status === "done") status = `<h3 class="draft-status-big">Draft terminado</h3>`;
   else if (row.status === "cancelled") status = `<h3 class="draft-status-big">Draft cancelado</h3>`;
-  else if (mine) status = `<h3 class="draft-status-big">Te toca elegir</h3><p class="draft-status-sub">${cur.left === 2 ? "Elegí 2 jugadores." : cur.left === 1 && row.picks.length > 0 && draftTurn(row.first_team, row.picks.length - 1) === cur.team ? "Te queda 1." : "Elegí 1 jugador."}</p>`;
+  else if (mine) status = `<h3 class="draft-status-big">${acting.both ? `Elegí por ${draftTeamName(cur.team)}` : "Te toca elegir"}</h3><p class="draft-status-sub">${cur.left === 2 ? "Elegí 2 jugadores." : cur.left === 1 && row.picks.length > 0 && draftTurn(row.first_team, row.picks.length - 1) === cur.team ? "Te queda 1." : "Elegí 1 jugador."}</p>`;
   else status = `<h3 class="draft-status-big">Le toca a ${draftTeamName(cur.team)}</h3><p class="draft-status-sub">Elige ${capName(cur.team)}${cur.left === 2 ? ", 2 jugadores" : ""}.</p>`;
 
   const role = draft.team
     ? `<p class="draft-role">Sos el capitán de <strong>${draftTeamName(draft.team)}</strong>${byId(draft.team === "A" ? row.captain_a : row.captain_b) ? ` (${capName(draft.team)})` : ""}.</p>`
+    : acting?.both ? `<p class="draft-role">En modo prueba elegís por los dos equipos: tocá una carta y confirmá abajo.</p>`
     : `<p class="draft-role muted">Estás mirando. ${draft.live ? "Se actualiza en vivo." : "Se actualiza cada pocos segundos."}</p>`;
 
   const team = (t) => {
@@ -265,9 +281,10 @@ function renderDraft() {
 
   const lastByMe = draft.team && row.picks.length && row.status === "picking" && draftTurn(row.first_team, row.picks.length - 1) === draft.team;
   const chosen = byId(draft.selected);
-  const captainBar = draft.team && row.status !== "cancelled" && (mine || lastByMe) ? `
+  const captainBar = acting && row.status === "picking" ? `
     <div class="ballot-bar">
       ${msg}
+      ${mine ? "" : `<p class="draft-wait">Esperá: le toca a ${draftTeamName(cur.team)}.</p>`}
       ${lastByMe ? `<button class="btn btn-line" type="button" id="draft-undo"${draft.busy ? " disabled" : ""}>Deshacer mi última elección</button>` : ""}
       ${mine ? `<button class="btn" type="button" id="draft-confirm"${chosen && !draft.busy ? "" : " disabled"}>${draft.busy ? "Guardando…" : chosen ? `Elegir a ${chosen.nickname}` : "Tocá una carta"}</button>` : ""}
     </div>` : msg;
@@ -319,7 +336,7 @@ async function draftCreate(capA, capB, pool) {
 
 function draftPickCard(id) {
   const cur = draftCurrent(draft.row);
-  if (!draft.team || !cur || cur.team !== draft.team || draft.busy) return;
+  if (!cur || draftActing()?.team !== cur.team) return;
   draft.selected = id;
   draftSetMsg("");
   renderDraft();
@@ -358,10 +375,12 @@ document.addEventListener("click", async (event) => {
   }
   if (t.closest("#draft-confirm")) {
     if (!draft.selected || draft.busy) return;
-    draft.busy = true; renderDraft();
+    const who = draftActing(), sent = draft.selected;
+    if (!who) return;
+    draft.busy = true; draftSetMsg(""); renderDraft();
     try {
-      const row = await voteRpc("mb_draft_pick", { p_id: draft.row.id, p_token: draft.token, p_player_id: draft.selected });
-      draft.selected = null; draftSetMsg("");
+      const row = await draftTimeout(voteRpc("mb_draft_pick", { p_id: draft.row.id, p_token: who.token, p_player_id: sent }));
+      if (draft.selected === sent) draft.selected = null;
       draftApply(row);
     } catch (e) { draftSetMsg(e.message, "error"); await draftLoad(); }
     draft.busy = false; renderDraft(); return;

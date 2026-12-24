@@ -1141,3 +1141,5 @@ body[data-theme="dark"] .form-pill { color: #0d0f0d; }
 .prueba-codes li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; align-items: baseline; }
 .draft-links li:has(a) { grid-template-columns: minmax(0, 170px) minmax(0, 1fr) auto auto; }
 @media (max-width: 640px) { .draft-links li:has(a) { grid-template-columns: 1fr auto auto; } }
+
+.draft-wait { flex: 1 1 200px; font-weight: 700; }
