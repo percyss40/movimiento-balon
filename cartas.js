@@ -14,11 +14,11 @@ const CARTAS = {
   heroe:   { nombre: "Héroe del partido", corto: "Héroe", suma: 2, como: "Al votar el MVP, 8 jugadores o más marcan que la merece. Ser MVP solo no alcanza.",
              arte: { fondo: "assets/cartas/heroe.svg", texto: "#000", placa: "#fff" } },
   if:      { nombre: "IF", corto: "IF", suma: 1, como: "MVP en 2 partidos seguidos, más de 4 goles entre 2 partidos seguidos, 3 victorias seguidas o 4 victorias en los últimos 5 que jugó.",
-             arte: { fondo: "assets/cartas/if.svg", frente: "assets/cartas/if-frente.svg", texto: "#fff", placa: "#a5140b" } },
+             arte: { fondo: "assets/cartas/2027/if.png", frente: "assets/cartas/2027/if-frente.png", texto: "#f6f4ed", placa: "#17181b" } },
   sif:     { nombre: "SIF", corto: "SIF", suma: 2, como: "Tenía un IF y en el partido siguiente vuelve a cumplir una de esas condiciones.",
-             arte: { fondo: "assets/cartas/sif.svg", frente: "assets/cartas/sif-frente.svg", texto: "#000", placa: "#ff9a1f" } },
+             arte: { fondo: "assets/cartas/2027/sif.png", frente: "assets/cartas/2027/sif-frente.png", texto: "#ffdb85", placa: "#141415" } },
   tif:     { nombre: "TIF", corto: "TIF", suma: 3, como: "Cumple por tercera vez seguida. Es el tope.",
-             arte: { fondo: "assets/cartas/tif.svg", frente: "assets/cartas/tif-frente.svg", texto: "#000", placa: "#ffe14a" } },
+             arte: { fondo: "assets/cartas/2027/tif.png", frente: "assets/cartas/2027/tif-frente.png", texto: "#ffda82", placa: "#062018" } },
   mes:     { nombre: "Jugador del mes", corto: "Jugador del mes", suma: 2, mensual: true, como: "El más votado del mes.",
              arte: { fondo: "assets/cartas/mes.svg", texto: "#fff", placa: "#1737d4", foto: [29, 10, 55, 48] } },
   muralla: { nombre: "Muralla del mes", corto: "Muralla", suma: 2, mensual: true, como: "El arquero o defensor más votado del mes.",
@@ -290,7 +290,7 @@ function cartasProbadorHtml() {
         <label>Fondo, detrás de la foto<input type="file" accept="image/*" data-probar="fondo"></label>
         <label>Frente, sobre la foto (opcional)<input type="file" accept="image/*" data-probar="frente"></label>
         <label>Color del texto<input type="color" data-probar="texto" value="${cartaHex(a.texto)}"></label>
-        <label>Color del número en la plaquita<input type="color" data-probar="placa" value="${cartaHex(a.placa)}"></label>
+        ${CARTAS_IF.includes(t) ? "" : `<label>Color del número en la plaquita<input type="color" data-probar="placa" value="${cartaHex(a.placa)}"></label>`}
       </div>
     </section>`;
 }

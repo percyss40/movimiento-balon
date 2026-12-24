@@ -420,7 +420,6 @@ body[data-theme="dark"] .form-pill { color: #0d0f0d; }
 .fut:hover { transform: translateY(-3px); }
 .fut:focus-visible { outline: none; }
 .fut.silver { --c1: #f6f7f3; --c2: #b3b6ae; --fg: #1d1f1b; --rule: rgba(29, 31, 27, .22); }
-.fut.elite  { --c1: #2c2c2c; --c2: #000; --fg: #f0d68a; --rule: rgba(240, 214, 138, .3); }
 .fut.guest  { --c1: #e3e4df; --c2: #8b8f88; --fg: #111; --rule: rgba(17, 17, 17, .25); }
 .fut.legend { --c1: #3b8a52; --c2: #123220; --fg: #f6f0d6; --rule: rgba(246, 240, 214, .3); }
 
@@ -691,7 +690,7 @@ body[data-theme="dark"] .form-pill { color: #0d0f0d; }
 .player-profile-hero h2 { margin-bottom: 10px; padding-right: 0; }
 .player-profile-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; font-size: 0.9375rem; color: var(--ink-2); margin-bottom: 12px; }
 .profile-rating { background: var(--ink); color: var(--paper); font-weight: 900; font-stretch: 62%; font-size: 1.75rem; line-height: 1; padding: 6px 10px 4px; }
-.player-profile-hero.elite .profile-rating { background: var(--negra-bg); color: var(--negra-fg); }
+.player-profile-hero.gold .profile-rating { background: #f4e6b0; color: #2b2213; }
 .player-profile-hero.legend .profile-rating { background: var(--grass); color: #fff; }
 .player-profile-hero.silver .profile-rating { background: var(--draw); color: #fff; }
 .profile-season-filter { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 0.875rem; }
@@ -1359,7 +1358,10 @@ body[data-theme="dark"] .form-pill { color: #0d0f0d; }
 .fut-fondo, .fut-frente { position: absolute; left: 0; top: 0; width: 100%; height: auto; aspect-ratio: .7; object-fit: fill; pointer-events: none; }
 .fut.especial .fut-photo { left: var(--fx, 34%); top: var(--fy, 7%); width: var(--fw, 60%); height: var(--fh, 52%); right: auto; }
 .fut.especial :is(.fut-top, .fut-name, .fut-stats, .fut-tipo) { z-index: 2; }
-.fut.especial .fut-badge { display: none; }
+/* La insignia del club reemplaza la placa en la familia IF. */
+.fut.especial:not(:is(.carta-if, .carta-sif, .carta-tif)) .fut-badge { display: none; }
+.fut:is(.carta-if, .carta-sif, .carta-tif) .fut-stats { left: 14%; right: 14%; column-gap: 1cqi; }
+.fut:is(.carta-if, .carta-sif, .carta-tif) .fut-photo { mask-image: linear-gradient(#000 80%, transparent 100%); }
 .fut-suma { font-weight: 900; font-stretch: 75%; font-size: 9cqi; line-height: 1; padding: 1.2cqi 2.4cqi 1cqi; margin-top: 2cqi; background: var(--fg); color: var(--placa); }
 .fut-tipo { position: absolute; left: 0; right: 0; top: 88.5%; text-align: center; font-weight: 850; font-stretch: 85%; font-size: 6.2cqi; line-height: 1; }
 .cancha-card .fut-tipo { display: none; }

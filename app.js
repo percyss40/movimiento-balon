@@ -1281,6 +1281,8 @@ function fifaCard(p, { interactive = true, carta = "" } = {}) {
   // carta: "" usa la que tenga puesta, "base" ninguna, o el tipo que se pida (heroe, if, mes...).
   const tipo = carta === "base" || typeof cartaActiva !== "function" ? "" : carta || cartaActiva(p.id)?.tipo || "";
   const suma = tipo ? CARTAS[tipo].suma : 0;
+  const tono = cardVisualClass(p);
+  const insignia = !tipo || CARTAS_IF.includes(tipo);
   const plus = (v) => Math.min(99, Number(v) + suma);
   const positions = playerPositions(p);
   const pos = p.guest ? "INV" : positionShort[positions[0]] || "JUG";
@@ -1290,17 +1292,17 @@ function fifaCard(p, { interactive = true, carta = "" } = {}) {
     : [["RIT", p.pace], ["TIR", p.shooting], ["PAS", p.passing], ["REG", p.dribbling], ["DEF", p.defense], ["FIS", p.physical]];
   const attrs = interactive ? `data-open-player="${p.id}" tabindex="0" role="button" aria-label="${p.nickname}, media ${plus(rating(p))}, ${playerPositionSummary(p)}${tipo ? `, carta ${CARTAS[tipo].nombre}` : ""}. Ver ficha"` : "";
   return `
-    <article class="fut ${cardVisualClass(p)}${tipo ? ` especial carta-${tipo}" style="${cartaEstilo(tipo)}` : ""}" ${attrs}>
+    <article class="fut ${tono}${tipo ? ` especial carta-${tipo}" style="${cartaEstilo(tipo)}` : ""}" ${attrs}>
       ${tipo ? cartaFondo(tipo) : ""}
       <div class="fut-top">
         <span class="fut-rating">${plus(rating(p))}</span>
         <span class="fut-pos">${pos}</span>
-        ${tipo ? `<span class="fut-suma">${cartaTexto(suma)}</span>` : `<img class="fut-badge" src="assets/logo/movimiento-balon.webp" alt="" loading="lazy">`}
+        ${insignia ? `<img class="fut-badge" src="assets/logo/movimiento-balon.webp" alt="" loading="lazy">` : `<span class="fut-suma">${cartaTexto(suma)}</span>`}
       </div>
       <div class="fut-photo">${p.photo ? `<img ${imgAttrs(p.photo)} alt="" loading="lazy" style="object-position:${p.photoFocus || "center 22%"}">` : `<span>${initials(p.nickname)}</span>`}</div>
       <h3 class="fut-name">${cardName(p)}</h3>
       <dl class="fut-stats">${stats.map(([k, v]) => `<div><dd>${plus(v)}</dd><dt>${k}</dt></div>`).join("")}</dl>
-      ${tipo ? cartaFrente(tipo) : ""}
+      ${tipo ? cartaFrente(tipo) : tono === "gold" ? '<span class="fut-tipo">Oro</span>' : ""}
     </article>`;
 }
 
@@ -1329,7 +1331,6 @@ function cardRoleLabel(player) {
 function cardTier(player) {
   const value = rating(player);
   if (value < 79) return "silver";
-  if (value >= 88) return "elite";
   return "gold";
 }
 
