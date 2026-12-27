@@ -91,7 +91,7 @@ as $$
 $$;
 
 -- Puntos de cada jugador en cada partido con la votación ya cerrada.
--- Nota promedio (6 si tuvo menos de 3), +1 por gol, +2 ganar, +1 empatar, +3 MVP,
+-- Nota promedio (6 si tuvo menos de 3), +2 por gol, +3 ganar, +1 empatar, +5 MVP,
 -- y el arquero +6 si recibió hasta 3 goles o +3 si recibió de 4 a 6.
 create or replace function public.mb_dt_puntos()
 returns table (r_match_id text, r_fecha date, r_player_id text, r_nota numeric, r_goles int, r_resultado int, r_mvp boolean, r_valla int, r_puntos numeric)
@@ -115,7 +115,7 @@ as $$
   ),
   jug as (
     select distinct par.id, par.fecha, par.m, par.mvp, x.pid, x.lado,
-      case when par.sa = par.sb then 1 when (par.sa > par.sb) = (x.lado = 'A') then 2 else 0 end as res
+      case when par.sa = par.sb then 1 when (par.sa > par.sb) = (x.lado = 'A') then 3 else 0 end as res
     from par cross join lateral (
       select jsonb_array_elements_text(par.m->'teamA') as pid, 'A' as lado
       union all select jsonb_array_elements_text(par.m->'teamB'), 'B') x
@@ -131,7 +131,7 @@ as $$
     from jug j
   )
   select id, fecha, pid, nota, goles, res, coalesce(mvp = pid, false), valla,
-    nota + goles + res + case when mvp = pid then 3 else 0 end + valla
+    nota + goles * 2 + res + case when mvp = pid then 5 else 0 end + valla
   from c
 $$;
 
