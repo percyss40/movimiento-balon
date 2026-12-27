@@ -81,10 +81,12 @@ language sql stable set search_path = public
 as $$ select (now() at time zone 'America/Argentina/Buenos_Aires')::date $$;
 
 -- Mes que se puede editar ese día, o null si está cerrado.
+-- Excepción: como la temporada arranca en enero de 2027, todo diciembre de 2026 queda abierto.
 create or replace function public.mb_dt_ventana(p_dia date) returns text
 language sql immutable set search_path = public
 as $$
   select case when x.mes >= '2027-01' then x.mes end from (select case
+    when to_char(p_dia, 'YYYY-MM') = '2026-12' then '2027-01'
     when extract(day from p_dia) <= 3 then to_char(p_dia, 'YYYY-MM')
     when p_dia + 3 >= (date_trunc('month', p_dia) + interval '1 month')::date then to_char(p_dia + 3, 'YYYY-MM')
   end as mes) x
