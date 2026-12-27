@@ -55,7 +55,11 @@ function renderPrueba() {
         </div>
       </section>
       <section>
-        <h3>4. Terminar</h3>
+        <h3>4. Gran DT</h3>
+        <div class="admin-actions">${btn("dtarmar", "Armar un equipo", false, false)}${btn("dtfechas", "Simular 3 fechas")}</div>
+      </section>
+      <section>
+        <h3>5. Terminar</h3>
         <div class="admin-actions">${btn("clear", "Borrar la prueba")}</div>
       </section>
     </div>
@@ -115,6 +119,7 @@ const pruebaActions = {
       if (s.vote) continue;
       const others = all.filter((id) => id !== c.id);
       await voteRpc("mb_motm_vote", { p_code: c.code, p_match_id: motm.win.match_id, p_player_id: c.id !== all[1] && n < 9 ? all[1] : others[Math.floor(Math.random() * others.length)], p_heroe: n < 9 });
+      await voteRpc("mb_notas_vote", { p_code: c.code, p_match_id: motm.win.match_id, p_notas: Object.fromEntries(others.map((id) => [id, 5 + Math.floor(Math.random() * 5)])) });
       n++;
     }
     await motmLoad();
@@ -150,7 +155,10 @@ const pruebaActions = {
     return `Votaron ${n}.`;
   },
   async mescierre() { await voteRpc("mb_test_mes_close", {}); await cartasLoad(); showPanel("especiales"); return "Votación del mes cerrada. Los ganadores ya tienen su carta."; },
+  async dtarmar() { showPanel("dt-equipo"); return "Armás como Zapana, con precios reales. Nada de esto se guarda."; },
+  async dtfechas() { dtDemoFechas(); showPanel("dt-puntos"); return dt.session.equipo ? "Simuladas 3 fechas con tu equipo y 13 rivales al azar." : "Simuladas 3 fechas. No habías guardado equipo, así que te armé uno al azar."; },
   async clear() {
+    dtDemo();
     await voteRpc("mb_test_clear", {});
     cartas.demo = null; cartas.session = null; cartas.msg = { text: "", tone: "" };
     draft.row = null; draft.links = null; draft.team = null; draft.token = null; draftRouteId = null; draft.creating = false;

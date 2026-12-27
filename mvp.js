@@ -186,7 +186,8 @@ function renderMotm() {
           <button class="btn" type="button" id="motm-submit"${chosen && !motm.busy && (chosen.id !== motm.session.vote || motm.heroe !== motm.session.heroe) ? "" : " disabled"}>
             ${motm.busy ? "Guardando…" : chosen && chosen.id !== motm.session.vote ? `${current ? "Cambiar voto a" : "Votar a"} ${chosen.nickname}` : current && motm.heroe !== motm.session.heroe ? "Guardar el cambio" : current ? "Voto guardado" : "Elegí un jugador"}
           </button>
-        </div>`;
+        </div>
+        ${typeof notasHtml === "function" ? notasHtml() : ""}`;
     }
     el.innerHTML = head + body;
     return;
@@ -214,6 +215,7 @@ function renderMotm() {
       </div>
       <ol class="motm-ranking">${results.map((r) => `<li><span>${byId(r.playerId)?.nickname || "?"}</span><b>${r.votes}</b></li>`).join("")}</ol>`
       : `<p class="hint">Nadie votó en este partido.</p>`}
+    ${typeof notasCerradas === "function" ? notasCerradas(match.id) : ""}
     ${msg}
     ${adminSave}
     ${adminOpen}`;

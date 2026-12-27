@@ -982,6 +982,7 @@ function renderAll() {
   if (typeof renderVotacion === "function") renderVotacion();
   if (typeof renderMotm === "function") renderMotm();
   if (typeof renderCartas === "function") renderCartas();
+  if (typeof dtRefrescar === "function") dtRefrescar();
   if (typeof renderDraft === "function") { renderDraft(); renderPartido(); }
   updateAdminVisibility();
 }
@@ -2993,19 +2994,21 @@ window.deleteMatch = (id) => {
   renderAll();
 };
 
-// ===== Navegación: 6 secciones, algunas con subsecciones =====
+// ===== Navegación: 7 secciones, algunas con subsecciones =====
 const viewGroups = {
   inicio: ["dashboard"],
   plantel: ["players", "especiales", "votacion"],
   fechas: ["calendar", "matches", "mvp", "awards"],
   numeros: ["tabla", "rankings", "pairs", "rivalries", "leyendas"],
   sorteo: ["draw", "draft"],
+  grandt: ["dt-equipo", "dt-puntos", "dt-tabla"],
   fotos: ["gallery"]
 };
 const panelLabels = {
   players: "Plantel", especiales: "Cartas especiales", votacion: "Votación de medias",
   matches: "Partidos", mvp: "MVP", draw: "Sorteo", draft: "Draft", calendar: "Calendario", awards: "Figuras",
-  tabla: "Tabla", rankings: "Rankings", pairs: "Duplas", rivalries: "Rivalidades", leyendas: "Salón de la fama"
+  tabla: "Tabla", rankings: "Rankings", pairs: "Duplas", rivalries: "Rivalidades", leyendas: "Salón de la fama",
+  "dt-equipo": "Mi equipo", "dt-puntos": "Puntos", "dt-tabla": "Tabla"
 };
 const lastPanelInGroup = {};
 
