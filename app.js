@@ -538,9 +538,14 @@ function cleanPlayerIds(ids) {
 }
 
 function normalizeGalleryList(value) {
-  if (Array.isArray(value)) return value.map((src) => String(src).trim()).filter(Boolean);
-  if (typeof value === "string") return value.split(/\n|;/).map((src) => src.trim()).filter(Boolean);
-  return [];
+  // Una foto pegada como dato lleva un ";" adentro ("data:image/jpeg;base64,…"): ahí no se corta.
+  const list = Array.isArray(value) ? value : typeof value === "string" ? value.split(/\n|;(?!base64,)/) : [];
+  return list.map((src) => String(src).trim()).filter(Boolean).reduce((out, src) => {
+    // Si ya venía cortada, se vuelve a unir.
+    if (src.startsWith("base64,") && /^data:image\/[\w.+-]+$/.test(out.at(-1) || "")) out[out.length - 1] += `;${src}`;
+    else out.push(src);
+    return out;
+  }, []);
 }
 
 function normalizePlayerPosition(value, fallback = "midfielder") {
@@ -2158,7 +2163,7 @@ function playerGalleryPanel(player) {
         ${images.length
           ? `
             <button class="gallery-nav prev" type="button" data-gallery-step="-1" aria-label="Foto anterior">&lsaquo;</button>
-            <img id="player-gallery-image" src="${images[0]}" alt="Foto de ${player.nickname}" data-lightbox-src="${images[0]}">
+            <img id="player-gallery-image" ${imgAttrs(images[0])} alt="Foto de ${player.nickname}" data-lightbox-src="${images[0]}">
             <button class="gallery-nav next" type="button" data-gallery-step="1" aria-label="Foto siguiente">&rsaquo;</button>
           `
           : `<div class="player-gallery-empty">Todavía no hay fotos de ${player.nickname}.</div>`}
@@ -2191,7 +2196,8 @@ function showPlayerGalleryImage(playerId, step) {
   const image = $("player-gallery-image");
   if (!image || !images.length) return;
   playerGalleryIndex = (playerGalleryIndex + step + images.length) % images.length;
-  image.src = images[playerGalleryIndex];
+  image.dataset.fallback = images[playerGalleryIndex];
+  image.src = optimizedSrc(images[playerGalleryIndex]);
   image.dataset.lightboxSrc = images[playerGalleryIndex];
 }
 
@@ -2215,7 +2221,7 @@ function openPlayerGallery(playerId) {
       <div class="player-gallery-grid">
         ${images.map((src, index) => `
           <figure>
-            <img src="${src}" alt="${player.nickname} foto ${index + 1}" data-lightbox-src="${src}">
+            <img ${imgAttrs(src)} loading="lazy" alt="${player.nickname} foto ${index + 1}" data-lightbox-src="${src}">
           </figure>
         `).join("") || empty("Todavia no hay fotos cargadas para este jugador.")}
       </div>
@@ -2230,17 +2236,16 @@ function uploadPlayerGallery(playerId) {
   $("player-gallery-file").click();
 }
 
-function readGalleryFiles(files) {
-  return Promise.all([...files].map((file) => new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result);
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
-  })));
+// Las fotos se achican antes de guardarlas: viajan con los datos en cada visita.
+async function readGalleryFiles(files) {
+  const images = await Promise.all([...files].map((file) => compressImage(file, 800, 0.7).catch(() => "")));
+  const ok = images.filter(Boolean);
+  if (ok.length < images.length) alert("Hay fotos que no se pudieron leer. Probá subirlas en JPG o PNG.");
+  return ok;
 }
 
 function compressImage(file, maxWidth = 800, quality = 0.82) {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = (e) => {
       const img = new Image();
@@ -2252,8 +2257,10 @@ function compressImage(file, maxWidth = 800, quality = 0.82) {
         canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
         resolve(canvas.toDataURL("image/jpeg", quality));
       };
+      img.onerror = () => reject(new Error("Imagen ilegible"));
       img.src = e.target.result;
     };
+    reader.onerror = reject;
     reader.readAsDataURL(file);
   });
 }
