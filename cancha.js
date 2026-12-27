@@ -151,12 +151,12 @@ function renderCancha() {
   };
   const head = (t) => {
     const { f } = canchaLineup(t), ids = teams[t];
-    const label = `${draftTeamName(t)}`;
+    const label = `${draftTeamName(t)}`, dt = draftCapId(row, t);
     return `
       <div class="cancha-head cancha-head-${t}${cur?.team === t ? " on-turn" : ""}">
-        <span class="cancha-team">${label}</span>
+        <span class="cancha-team">${label}</span>${draftIsDT(dt) ? `<span class="cancha-dt">DT: ${draftCapName(dt)}</span>` : ""}
         ${canchaCanEdit(t) ? `<label class="cancha-formation"><span>Formación</span><select data-cancha-formation="${t}">${canchaFormations.map((x) => `<option${x === f ? " selected" : ""}>${x}</option>`).join("")}</select></label>` : `<span class="cancha-fixed">${f}</span>`}
-        <span class="draft-team-media" title="Media del equipo">${avg(ids.map(byId).filter(Boolean).map(mediaCarta))}</span>
+        <span class="draft-team-media" title="Media del equipo">${ids.length ? avg(ids.map(byId).filter(Boolean).map(mediaCarta)) : 0}</span>
       </div>`;
   };
   const bench = (t) => {

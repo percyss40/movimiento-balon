@@ -15,12 +15,13 @@ function monedaSeen(id) {
 function monedaCheck(row) {
   if (moneda.id && (moneda.id !== row.id || row.picks.length || row.status !== "picking")) monedaClose();
   if (row.status !== "picking" || row.picks.length || moneda.id || monedaSeen(row.id)) return;
+  if (draftNoCoin(row)) return; // no hubo sorteo
   if (!$("draft").classList.contains("active")) return;
   monedaShow(row);
 }
 
 function monedaShow(row) {
-  const t = row.first_team, cap = byId(t === "A" ? row.captain_a : row.captain_b);
+  const t = row.first_team, cap = draftCaptain(draftCapId(row, t));
   moneda.id = row.id;
   moneda.seen[row.id] = true;
   try { sessionStorage.setItem(`mb-moneda-${row.id}`, "1"); } catch {}
@@ -45,7 +46,7 @@ function monedaShow(row) {
     <div class="moneda-result">
       <p>Arranca</p>
       <strong>${draftTeamName(t)}</strong>
-      <span>${draft.team === t ? "Elegís primero" : `Elige primero ${cap ? cardName(cap) : ""}`}</span>
+      <span>${draft.team === t ? "Elegís primero" : `Elige primero ${cap ? escapeText(cap.id ? cardName(cap) : cap.nickname) : ""}`}</span>
       <button class="btn" type="button" id="moneda-ok">Ir al draft</button>
     </div>`;
   document.body.append(box);

@@ -128,7 +128,7 @@ const pruebaActions = {
   async close() { await voteRpc("mb_test_motm_close", {}); await motmLoad(); showPanel("mvp"); return "Votación cerrada."; },
   async cartas() {
     if (cartas.demo) { cartas.demo = null; cartasRefresh(); return "Cartas de ejemplo sacadas."; }
-    const tipos = Object.keys(CARTAS), ids = [...new Set([...(draft.row ? [draft.row.captain_a, draft.row.captain_b, ...draft.row.pool] : []), ...pruebaPlayers(14)])].filter((id) => !isGuest(id));
+    const tipos = Object.keys(CARTAS), ids = [...new Set([...(draft.row ? [draft.row.captain_a, draft.row.captain_b, ...draft.row.pool] : []), ...pruebaPlayers(14)])].filter((id) => byId(id) && !isGuest(id));
     cartas.demo = {};
     for (const tipo of tipos) {
       const id = ids.find((id) => !cartas.demo[id] && cartaPermitida(byId(id), tipo));

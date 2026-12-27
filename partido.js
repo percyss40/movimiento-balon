@@ -43,7 +43,8 @@ function partidoTeams(row) {
   const one = (t) => `
     <section class="pechera pechera-${t === "A" ? "blanca" : "negra"}">
       <div class="pechera-head"><span class="pechera-name">${draftTeamName(t)}</span><span class="draft-team-media" title="Media del equipo">${avg(teams[t].map(byId).filter(Boolean).map(mediaCarta))}</span></div>
-      <ol class="draft-picks">${teams[t].map((id, i) => draftMiniRow(id, i === 0)).join("")}</ol>
+      ${draftDTLine(row, t)}
+      <ol class="draft-picks">${teams[t].map((id) => draftMiniRow(id, id === draftCapId(row, t))).join("")}</ol>
     </section>`;
   return `<div class="pecheras">${one("A")}${one("B")}</div>`;
 }
