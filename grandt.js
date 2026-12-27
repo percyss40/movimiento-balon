@@ -192,7 +192,7 @@ function dtReglasHtml() {
       <li>El capitán suma doble. Podés elegirte a vos, pero no de capitán. Si el capitán falta, su suplente no suma doble.</li>
     </ul>
     <table class="mini-table dt-puntaje"><tbody>
-      <tr><td>Nota del partido</td><td>el promedio</td></tr><tr><td>Cada gol</td><td>+1</td></tr><tr><td>Ganar / empatar</td><td>+2 / +1</td></tr><tr><td>MVP</td><td>+3</td></tr><tr><td>Arquero que recibe hasta 3 goles / de 4 a 6</td><td>+6 / +3</td></tr>
+      <tr><td>Nota del partido</td><td>el promedio</td></tr><tr><td>Cada gol</td><td>+2</td></tr><tr><td>Ganar / empatar</td><td>+3 / +1</td></tr><tr><td>MVP</td><td>+5</td></tr><tr><td>Arquero que recibe hasta 3 goles / de 4 a 6</td><td>+6 / +3</td></tr>
     </tbody></table>
     <p class="muted">La nota la ponen los que jugaron, junto con el MVP. Con menos de 3 notas cuenta un 6. Los precios cambian una vez por mes, hasta 2 para arriba o para abajo, según cuánto sumó cada uno.</p>
   </details>`;
@@ -268,14 +268,14 @@ function dtRenderPuntos() {
   if (!equipo) { el.innerHTML = `${filtros}<p class="hint">${byId(quien).nickname} todavía no tenía equipo en esa fecha.</p>`; return; }
   const r = dtCalcular(equipo, f.id), puesto = tabla.findIndex((x) => x.total === r.total) + 1;
   const detalle = (x) => x.falto ? "No jugó y no hubo suplente" : [x.cap ? "Capitán, suma doble" : "", x.por ? `Entró por ${cardName(byId(x.por))}, suma 75 %` : ""].filter(Boolean).join("");
-  const extra = (p) => (p.res + (p.mvp ? 3 : 0) + p.valla);
+  const extra = (p) => (p.res + (p.mvp ? 5 : 0) + p.valla);
   el.innerHTML = `${filtros}
     <div class="dt-resumen"><div><p>${byId(quien).nickname}</p><p><strong>${puesto}º de ${tabla.length}</strong> en la fecha</p></div><b>${dtNum(r.total)}</b></div>
     <div class="dt-armado">
       <div>${dtCancha((k) => { const x = r.filas[Number(k[1])]; return dtFicha(x.id, x.falto ? "No jugó" : dtNum(x.pts), { cap: x.cap, cls: x.falto ? "falto" : x.por ? "entro" : "" }); })}</div>
       <div class="table-scroll"><table class="mini-table dt-mini dt-detalle"><thead><tr><th scope="col" class="standings-name">Jugador</th><th scope="col">Nota</th><th scope="col">Goles</th><th scope="col">Extra</th><th scope="col">Total</th></tr></thead>
         <tbody>${r.filas.map((x) => `<tr><td class="standings-name">${byId(x.id)?.nickname || "?"}${detalle(x) ? `<small>${detalle(x)}</small>` : ""}</td>${x.p ? `<td>${dtNum(x.p.nota)}</td><td>${x.p.goles || ""}</td><td>${extra(x.p) ? `+${extra(x.p)}` : ""}</td>` : "<td></td><td></td><td></td>"}<td class="pts">${dtNum(x.pts)}</td></tr>`).join("")}</tbody></table>
-        <p class="muted">Extra: resultado, MVP y goles recibidos por el arquero. El total ya incluye el doble del capitán y el 75 % de los suplentes.</p></div>
+        <p class="muted">Extra: resultado, MVP y goles recibidos por el arquero. Cada gol suma 2. El total ya incluye el doble del capitán y el 75 % de los suplentes.</p></div>
     </div>`;
 }
 
@@ -444,9 +444,9 @@ function dtDemoFechas() {
     const lado = (i) => (i < 7 ? "A" : "B"), suma = (l) => goles.reduce((s, g, i) => s + (lado(i) === l ? g : 0), 0), a = suma("A"), b = suma("B");
     const mvp = goles.indexOf(Math.max(...goles));
     ids.forEach((id, i) => {
-      const mio = lado(i) === "A" ? a : b, otro = lado(i) === "A" ? b : a, res = mio === otro ? 1 : mio > otro ? 2 : 0;
+      const mio = lado(i) === "A" ? a : b, otro = lado(i) === "A" ? b : a, res = mio === otro ? 1 : mio > otro ? 3 : 0;
       const nota = Math.round(Math.min(10, 5 + Math.random() * 2 + goles[i] * 0.6) * 10) / 10, valla = dtArq(id) ? (otro <= 3 ? 6 : otro <= 6 ? 3 : 0) : 0;
-      dt.puntos.push({ matchId: `demo-${n}`, fecha, id, nota, goles: goles[i], res, mvp: i === mvp, valla, pts: Math.round((nota + goles[i] + res + (i === mvp ? 3 : 0) + valla) * 10) / 10 });
+      dt.puntos.push({ matchId: `demo-${n}`, fecha, id, nota, goles: goles[i], res, mvp: i === mvp, valla, pts: Math.round((nota + goles[i] * 2 + res + (i === mvp ? 5 : 0) + valla) * 10) / 10 });
     });
   });
   dt.verFecha = ""; dt.verDt = dt.session.id;
