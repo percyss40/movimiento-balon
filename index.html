@@ -8,7 +8,7 @@
     <meta name="theme-color" content="#f1f2ee">
     <link rel="icon" href="assets/logo/movimiento-balon.png">
     <link rel="preload" href="fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="styles.css?v=d398f44372cdf8">
+    <link rel="stylesheet" href="styles.css?v=a80d661ae45cf2">
   </head>
   <body>
     <a class="skip-link" href="#main">Ir al contenido</a>
@@ -26,6 +26,7 @@
           <button class="mainnav-item" type="button" data-view="fechas">Fechas</button>
           <button class="mainnav-item" type="button" data-view="numeros">Números</button>
           <button class="mainnav-item" type="button" data-view="sorteo">Sorteo</button>
+          <button class="mainnav-item" type="button" data-view="grandt">Gran DT</button>
           <button class="mainnav-item" type="button" data-view="fotos">Fotos</button>
         </nav>
 
@@ -387,6 +388,22 @@
       </section>
 
       <!-- ============ FOTOS ============ -->
+      <!-- ============ GRAN DT ============ -->
+      <section id="dt-equipo" class="panel" data-group="grandt" aria-labelledby="dt-equipo-title">
+        <div class="section-head"><h2 id="dt-equipo-title">Tu equipo del mes</h2></div>
+        <div id="dt-equipo-content"></div>
+      </section>
+
+      <section id="dt-puntos" class="panel" data-group="grandt" aria-labelledby="dt-puntos-title">
+        <div class="section-head"><h2 id="dt-puntos-title">Puntos de la fecha</h2></div>
+        <div id="dt-puntos-content"></div>
+      </section>
+
+      <section id="dt-tabla" class="panel" data-group="grandt" aria-labelledby="dt-tabla-title">
+        <div class="section-head"><h2 id="dt-tabla-title">Tabla del Gran DT</h2></div>
+        <div id="dt-tabla-content"></div>
+      </section>
+
       <section id="gallery" class="panel" data-group="fotos" aria-labelledby="gallery-title">
         <div class="section-head">
           <h2 id="gallery-title">Fotos</h2>
@@ -412,6 +429,7 @@
       <button class="tabbar-item" type="button" data-view="fechas">Fechas</button>
       <button class="tabbar-item" type="button" data-view="numeros">Números</button>
       <button class="tabbar-item" type="button" data-view="sorteo">Sorteo</button>
+      <button class="tabbar-item" type="button" data-view="grandt">Gran DT</button>
       <button class="tabbar-item" type="button" data-view="fotos">Fotos</button>
     </nav>
 
@@ -478,9 +496,9 @@
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="calendario.js?v=61d325866fb175"></script>
-    <script src="app.js?v=d14371078c3f96"></script>
+    <script src="app.js?v=3bf24e07d15a5c"></script>
     <script src="votacion.js?v=13"></script>
-    <script src="mvp.js?v=56b4158f0f6fe0"></script>
+    <script src="mvp.js?v=5fea59fe54f105"></script>
     <script src="cartas.js?v=4"></script>
     <script src="cancha.js?v=4"></script>
     <script src="draft-avisos.js?v=2"></script>
@@ -489,6 +507,7 @@
     <script src="draft-moneda.js?v=1"></script>
     <script src="draft-lista.js?v=2"></script>
     <script src="draft.js?v=10"></script>
-    <script src="prueba.js?v=7"></script>
+    <script src="grandt.js?v=04d24baa93731e"></script>
+    <script src="prueba.js?v=5886dff2c1dded"></script>
   </body>
 </html>
