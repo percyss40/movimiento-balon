@@ -1,9 +1,9 @@
 // =====================================================================
 // Pegar la lista de WhatsApp al armar el draft: marca solo a los
-// jugadores. Si alguien tiene (C) al lado, queda como capitán.
+// jugadores. Con (C) al lado queda como capitán; con (DT), elige pero no juega.
 // Se carga antes que draft.js.
 // =====================================================================
-const listaIgnore = new Set("equipo equipos blanco negro lista jugadores jugador partido futbol lunes martes miercoles jueves viernes sabado domingo hoy manana hs hora horas cancha brown titulares suplentes suplente arqueros arquero capitan capitanes cap c confirmados confirmado juegan vs fecha a de del la el los las y enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre".split(" "));
+const listaIgnore = new Set("equipo equipos blanco negro lista jugadores jugador partido futbol lunes martes miercoles jueves viernes sabado domingo hoy manana hs hora horas cancha brown titulares suplentes suplente arqueros arquero capitan capitanes cap c dt confirmados confirmado juegan vs fecha a de del la el los las y enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre".split(" "));
 
 function listaParse(text) {
   const found = [], captains = [], doubts = [], used = new Set();
@@ -13,6 +13,13 @@ function listaParse(text) {
     const words = norm.split(/\s+/).filter((w) => w && !/^\d+(hs|h)?$/.test(w));
     const name = words.filter((w) => !listaIgnore.has(w)).join(" ");
     if (!name) return;
+    // El DT elige pero no juega. Puede no ser del plantel: ahí vale el nombre como está escrito.
+    if (/(^|[^\p{L}])d\.?t\.?($|[^\p{L}])/iu.test(line)) {
+      const hit = fuzzyFindPlayer(name), who = hit?.player && !hit.ambiguous && !isGuest(hit.player.id) ? hit.player.id : "";
+      if (who) used.add(who);
+      captains.push(`dt:${who || line.replace(/[(\[]?\s*(?<!\p{L})d\.?t\.?(?!\p{L})\s*[)\]]?/iu, " ").replace(/^[^\p{L}]+|[^\p{L}]+$/gu, "").replace(/\s+/g, " ").slice(0, 24)}`);
+      return;
+    }
     if (/\binvitad[oa]s?\b|\binv\b/.test(norm)) {
       const guest = guestPlayers.find((p) => !used.has(p.id));
       if (guest) { used.add(guest.id); found.push(guest.id); }
@@ -35,8 +42,8 @@ function listaApply() {
   const text = $("draft-paste-input").value;
   if (!text.trim()) return;
   const { found, captains, doubts } = listaParse(text);
-  $("draft-cap-a").value = captains[0] || "";
-  $("draft-cap-b").value = captains[1] || "";
+  draftCapSet("a", captains[0]);
+  draftCapSet("b", captains[1]);
   document.querySelectorAll("#draft-pool input").forEach((i) => { i.disabled = false; i.checked = found.includes(i.value); });
   draftUpdateCount();
   listaDoubts(found.length, doubts);

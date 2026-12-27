@@ -1,6 +1,6 @@
 // =====================================================================
 // Draft de capitanes, en vivo
-// El admin elige dos capitanes y los jugadores. Cada capitán entra con
+// El admin elige dos capitanes (o DT que no juegan) y los jugadores. Cada uno entra con
 // su link privado y elige en orden 1-2-2-2-2-2-1. Todos ven cada
 // elección al instante (Supabase Realtime, con respaldo cada 4 s).
 // Capitán A = Blanco, capitán B = Negro. La moneda decide quién arranca.
@@ -28,8 +28,27 @@ function draftTurn(first, k) {
   return k === 0 || Math.floor((k - 1) / 2) % 2 === 1 ? first : draftOther(first);
 }
 
+// Quien elige puede ser un DT que no juega: se guarda como "dt:<jugador>" o "dt:<nombre>".
+const draftIsDT = (id) => typeof id === "string" && id.startsWith("dt:");
+const draftCapId = (row, t) => (t === "A" ? row.captain_a : row.captain_b);
+
+function draftCaptain(id) {
+  if (!draftIsDT(id)) return byId(id);
+  return byId(id.slice(3)) || { nickname: id.slice(3) };
+}
+function draftCapName(id) { return escapeText(draftCaptain(id)?.nickname || ""); }
+function draftDTLine(row, t) {
+  const id = draftCapId(row, t);
+  return draftIsDT(id) ? `<p class="draft-dt">DT: <strong>${draftCapName(id)}</strong></p>` : "";
+}
+
+// Un DT contra un capitán que juega: no hay moneda, arranca quien deja los equipos parejos.
+function draftNoCoin(row) {
+  return draftIsDT(row.captain_a) !== draftIsDT(row.captain_b) && row.pool.length % 2 === 1;
+}
+
 function draftTeams(row) {
-  const a = [row.captain_a], b = [row.captain_b];
+  const a = [row.captain_a].filter((id) => !draftIsDT(id)), b = [row.captain_b].filter((id) => !draftIsDT(id));
   row.picks.forEach((id, k) => (draftTurn(row.first_team, k) === "A" ? a : b).push(id));
   return { A: a, B: b };
 }
@@ -186,19 +205,25 @@ function draftSequence(row) {
 
 function draftCoin(row) {
   const first = draftTeamName(row.first_team);
-  const capt = byId(row.first_team === "A" ? row.captain_a : row.captain_b)?.nickname || "";
+  const capt = draftCapName(draftCapId(row, row.first_team));
+  if (draftNoCoin(row)) return `<p class="draft-coin-line">Arranca <strong>${first}</strong>${capt ? ` (${capt})` : ""}, para que queden parejos.</p>`;
   return `<p class="draft-coin-line"><span class="draft-coin draft-coin-${row.first_team === "A" ? "blanca" : "negra"}" aria-hidden="true"></span>La moneda eligió a <strong>${first}</strong>${capt ? ` (${capt})` : ""} para arrancar.</p>`;
 }
 
 function renderDraftCreate() {
   const sorted = state.players.slice().sort((a, b) => a.nickname.localeCompare(b.nickname, "es"));
-  const options = (sel) => `<option value="">Elegir…</option>` + sorted.map((p) => `<option value="${p.id}"${p.id === sel ? " selected" : ""}>${p.nickname}</option>`).join("");
+  const cap = (k, team) => `
+        <fieldset class="draft-cap">
+          <legend>${team}</legend>
+          <label>Quién elige<select id="draft-cap-${k}" required><option value="">Elegir…</option><option value="otro">Otra persona (no es del plantel)</option>${sorted.map((p) => `<option value="${p.id}">${p.nickname}</option>`).join("")}</select></label>
+          <label class="hidden" id="draft-cap-${k}-otro">Nombre<input id="draft-cap-${k}-name" maxlength="24" autocomplete="off"></label>
+          <label class="draft-cap-dt"><input type="checkbox" id="draft-cap-${k}-dt"> No juega, es solo DT</label>
+        </fieldset>`;
   return `
     <form class="draft-create" id="draft-create-form">
       <h3>Armar draft</h3>
       <div class="draft-captains">
-        <label>Capitán de Blanco<select id="draft-cap-a" required>${options("")}</select></label>
-        <label>Capitán de Negro<select id="draft-cap-b" required>${options("")}</select></label>
+        ${cap("a", "Blanco")}${cap("b", "Negro")}
       </div>
       <div class="draw-toolbar">
         <p class="draw-counter" id="draft-count">0 jugadores para elegir</p>
@@ -206,7 +231,7 @@ function renderDraftCreate() {
         <button class="btn btn-line small" type="button" id="draft-from-draw">Usar los marcados en Sorteo</button>
       </div>
       <div class="paste-box hidden" id="draft-paste-box">
-        <label for="draft-paste-input">Pegá la lista de WhatsApp, un nombre por línea. Sirven los apodos y los números adelante. Si ponés (C) al lado de dos nombres, quedan como capitanes. Si viene alguien de afuera, poné "Invitado".</label>
+        <label for="draft-paste-input">Pegá la lista de WhatsApp, un nombre por línea. Sirven los apodos y los números adelante. Si ponés (C) al lado de dos nombres, quedan como capitanes; con (DT), eligen pero no juegan. Si viene alguien de afuera, poné "Invitado".</label>
         <textarea id="draft-paste-input" rows="8" placeholder="1. Chino (C)&#10;2. Javi (C)&#10;3. Tomi&#10;4. Zapa"></textarea>
         <button class="btn small" type="button" id="draft-paste-apply">Marcar jugadores</button>
         <div id="draft-paste-result"></div>
@@ -215,7 +240,7 @@ function renderDraftCreate() {
         ${sorted.map((p) => `<label class="check-tile"><input type="checkbox" value="${p.id}"><span class="check-name">${p.nickname}</span><span class="check-meta">${mediaCarta(p)}</span></label>`).join("")}
         ${guestPlayers.map((p) => `<label class="check-tile"><input type="checkbox" value="${p.id}"><span class="check-name">${p.nickname}</span><span class="check-meta">no es del plantel</span></label>`).join("")}
       </div>
-      <p class="hint">Con 12 jugadores más los 2 capitanes, el orden queda 1-2-2-2-2-2-1. Al crear el draft se cancela el que estuviera en curso.</p>
+      <p class="hint">Para jugar 7 contra 7: si los dos capitanes juegan, marcá 12 jugadores; si hay un DT, 13; si los dos son DT, 14. Al crear el draft se cancela el que estuviera en curso.</p>
       <div id="draft-create-msg"></div>
       <div class="form-actions">
         <button class="btn" type="submit" id="draft-create-submit">Crear draft y tirar la moneda</button>
@@ -237,8 +262,8 @@ function renderDraftLinks() {
     <div class="admin-panel draft-links">
       <p><strong>Links de los capitanes.</strong> Mandá cada uno por privado: con ese link se elige por ese equipo.</p>
       <ul class="vote-codes">
-        ${item(`Blanco: ${byId(row.captain_a)?.nickname || ""}`, draftLinkFor(l.id, l.a))}
-        ${item(`Negro: ${byId(row.captain_b)?.nickname || ""}`, draftLinkFor(l.id, l.b))}
+        ${item(`Blanco: ${draftCapName(row.captain_a)}${draftIsDT(row.captain_a) ? " (DT)" : ""}`, draftLinkFor(l.id, l.a))}
+        ${item(`Negro: ${draftCapName(row.captain_b)}${draftIsDT(row.captain_b) ? " (DT)" : ""}`, draftLinkFor(l.id, l.b))}
         ${item("Para mirar", draftLinkFor(l.id))}
       </ul>
     </div>`;
@@ -271,7 +296,7 @@ function renderDraft() {
   const cur = draftCurrent(row);
   const acting = draftActing();
   const mine = Boolean(acting && cur && cur.team === acting.team);
-  const capName = (t) => byId(t === "A" ? row.captain_a : row.captain_b)?.nickname || "";
+  const capName = (t) => draftCapName(draftCapId(row, t));
 
   let status;
   if (row.status === "done") status = canchaDoneStatus();
@@ -280,17 +305,19 @@ function renderDraft() {
   else status = `<h3 class="draft-status-big">Le toca a ${draftTeamName(cur.team)}</h3><p class="draft-status-sub">Elige ${capName(cur.team)}${cur.left === 2 ? ", 2 jugadores" : ""}.</p>`;
 
   const role = draft.team
-    ? `<p class="draft-role">Sos el capitán de <strong>${draftTeamName(draft.team)}</strong>${byId(draft.team === "A" ? row.captain_a : row.captain_b) ? ` (${capName(draft.team)})` : ""}.</p>`
+    ? `<p class="draft-role">Sos el ${draftIsDT(draftCapId(row, draft.team)) ? "DT" : "capitán"} de <strong>${draftTeamName(draft.team)}</strong>${capName(draft.team) ? ` (${capName(draft.team)})` : ""}.</p>`
     : acting?.both ? `<p class="draft-role">En modo prueba elegís por los dos equipos: tocá una carta y confirmá abajo.</p>`
     : `<p class="draft-role muted">Estás mirando. ${draft.live ? "Se actualiza en vivo." : "Se actualiza cada pocos segundos."}</p>`;
 
   const team = (t) => {
     const ids = teams[t];
+    const cap = draftCapId(row, t);
     const media = ids.length ? avg(ids.map(byId).filter(Boolean).map(mediaCarta)) : 0;
     return `
       <section class="pechera pechera-${t === "A" ? "blanca" : "negra"} draft-team${cur?.team === t ? " on-turn" : ""}">
         <div class="pechera-head"><span class="pechera-name">${draftTeamName(t)}</span><span class="draft-team-media" title="Media del equipo">${media}</span></div>
-        <ol class="draft-picks">${ids.map((id, i) => draftMiniRow(id, i === 0)).join("")}</ol>
+        ${draftDTLine(row, t)}
+        <ol class="draft-picks">${ids.map((id) => draftMiniRow(id, id === cap)).join("")}</ol>
       </section>`;
   };
 
@@ -339,8 +366,31 @@ function renderDraft() {
   monedaCheck(row);
 }
 
+// Lo elegido en el formulario para un equipo ("a" o "b"), ya con "dt:" si no juega.
+function draftCapRead(k) {
+  const v = $(`draft-cap-${k}`)?.value || "";
+  if (v === "otro") { const name = $(`draft-cap-${k}-name`).value.trim().replace(/\s+/g, " "); return name ? `dt:${name}` : ""; }
+  return v && $(`draft-cap-${k}-dt`).checked ? `dt:${v}` : v;
+}
+
+function draftCapSet(k, id = "") {
+  const dt = draftIsDT(id), who = dt ? id.slice(3) : id, known = Boolean(byId(who));
+  $(`draft-cap-${k}`).value = !who ? "" : known ? who : "otro";
+  $(`draft-cap-${k}-name`).value = who && !known ? who : "";
+  $(`draft-cap-${k}-dt`).checked = dt;
+}
+
 function draftUpdateCount() {
-  const capA = $("draft-cap-a")?.value, capB = $("draft-cap-b")?.value;
+  if (!$("draft-create-form")) return;
+  ["a", "b"].forEach((k) => {
+    const other = $(`draft-cap-${k}`).value === "otro", box = $(`draft-cap-${k}-dt`);
+    $(`draft-cap-${k}-otro`).classList.toggle("hidden", !other);
+    if (other) box.checked = true;
+    else if (box.disabled) box.checked = false; // venía de "Otra persona"
+    box.disabled = other;
+  });
+  const chosen = [draftCapRead("a"), draftCapRead("b")];
+  const [capA, capB] = chosen.map((id) => (draftIsDT(id) ? id.slice(3) : id));
   document.querySelectorAll("#draft-pool input").forEach((i) => {
     const isCap = i.value === capA || i.value === capB;
     if (isCap) i.checked = false;
@@ -349,8 +399,8 @@ function draftUpdateCount() {
   });
   const n = document.querySelectorAll("#draft-pool input:checked").length;
   const el = $("draft-count");
-  const caps = [capA, capB].filter(Boolean).length;
-  if (el) el.textContent = `${n} ${n === 1 ? "jugador" : "jugadores"} + ${caps} ${caps === 1 ? "capitán" : "capitanes"} = ${n + caps}${caps < 2 && n ? ". Elegí los capitanes" : ""}`;
+  const caps = chosen.filter(Boolean).length, play = chosen.filter((id) => id && !draftIsDT(id)).length;
+  if (el) el.textContent = `${n} ${n === 1 ? "jugador" : "jugadores"}${play ? ` + ${play} ${play === 1 ? "capitán" : "capitanes"} = ${n + play}` : ""} en la cancha${caps < 2 && n ? ". Falta decir quién elige" : ""}`;
 }
 
 // ---------- acciones ----------
@@ -391,15 +441,17 @@ function draftPickCard(id) {
 
 document.addEventListener("change", (event) => {
   if (event.target.closest("#draft-create-form")) draftUpdateCount();
+  const other = event.target.id?.match(/^draft-cap-([ab])$/);
+  if (other && event.target.value === "otro") $(`draft-cap-${other[1]}-name`).focus();
 });
 
 document.addEventListener("submit", async (event) => {
   if (event.target.id !== "draft-create-form") return;
   event.preventDefault();
   if (!requireAdmin()) return;
-  const capA = $("draft-cap-a").value, capB = $("draft-cap-b").value;
+  const capA = draftCapRead("a"), capB = draftCapRead("b"), who = (id) => id.replace(/^dt:/, "").toLowerCase();
   const pool = [...document.querySelectorAll("#draft-pool input:checked")].map((i) => i.value);
-  if (!capA || !capB || capA === capB) { draftSetMsg("Elegí dos capitanes distintos.", "error"); renderDraft(); return; }
+  if (!capA || !capB || who(capA) === who(capB)) { draftSetMsg(["a", "b"].some((k) => $(`draft-cap-${k}`).value === "otro" && !draftCapRead(k)) ? "Falta el nombre del DT." : "Elegí dos personas distintas para armar los equipos.", "error"); renderDraft(); return; }
   if (pool.length < 2) { draftSetMsg("Marcá al menos 2 jugadores para elegir.", "error"); renderDraft(); return; }
   draft.busy = true; draftSetMsg(""); renderDraft();
   try {

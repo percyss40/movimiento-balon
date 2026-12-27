@@ -128,8 +128,8 @@ async function equipoDraw(row, t) {
   ctx.font = "900 extra-condensed 190px Archivo"; ctx.fillText(draftTeamName(t), 56, 174);
   const lineup = canchaLineup(t), subs = players.filter((p) => !lineup.s.includes(p.id));
   ctx.font = "700 34px Archivo";
-  const cap = byId(white ? row.captain_a : row.captain_b);
-  ctx.fillText(`Capitán: ${cap ? cardName(cap) : ""}. Formación: ${lineup.f}`, 60, 258);
+  const capId = draftCapId(row, t), cap = draftCaptain(capId);
+  ctx.fillText(`${draftIsDT(capId) ? "DT" : "Capitán"}: ${cap ? (cap.id ? cardName(cap) : cap.nickname) : ""}. Formación: ${lineup.f}`, 60, 258);
   ctx.textAlign = "right";
   ctx.font = "900 extra-condensed 150px Archivo"; ctx.fillText(avg(players.map(mediaCarta)), W - 200, 174);
   ctx.font = "700 34px Archivo"; ctx.fillText("Media", W - 200, 258);
